@@ -1,0 +1,37 @@
+package com.tripsy.app
+
+import android.app.Application
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.tripsy.app.data.AuthRepository
+import com.tripsy.app.data.TripRepository
+import com.tripsy.app.data.UserRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class TripsyApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
+
+/** Tiny manual DI: one place that owns the repositories. */
+class AppContainer(context: Context) {
+    /** False until app/google-services.json is added (see README). */
+    val firebaseReady: Boolean = FirebaseApp.getApps(context).isNotEmpty()
+
+    private val db by lazy { FirebaseFirestore.getInstance() }
+    val users by lazy { UserRepository(db) }
+    val auth by lazy { AuthRepository(FirebaseAuth.getInstance(), users) }
+    val trips by lazy { TripRepository(db) }
+
+    /** Set when the app is opened from an invite link; consumed once the user is signed in. */
+    val pendingJoinCode = MutableStateFlow<String?>(null)
+}
+
+val Context.container: AppContainer get() = (applicationContext as TripsyApp).container
