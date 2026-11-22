@@ -119,6 +119,7 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
             else -> Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 SummaryCard(state)
                 AutoCaptureCard(trip)
+                AwayRow(away = trip.member(uid).away, onChange = vm::setAway)
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Feed") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Settle up") })
@@ -165,6 +166,22 @@ private fun SummaryCard(state: TripUiState) {
     }
 }
 
+/** "I'm away": stepped out of the group for a while, so new splits leave you out by default. */
+@Composable
+private fun AwayRow(away: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (away) "🚶 You're away: new splits leave you out" else "🙋 You're with the group",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onChange(!away) }) { Text(if (away) "I'm back" else "I'm away") }
+    }
+}
+
 // ---------------- Feed ----------------
 
 @Composable
@@ -192,10 +209,34 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
         return
     }
 
+    val unsplit = state.feed.count { it is FeedItem.Spend && it.expense.needsSplit }
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (unsplit > 0) {
+            item(key = "unsplit") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "⏳ $unsplit ${if (unsplit == 1) "payment needs" else "payments need"} splitting",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "They don't count toward anyone's balance yet. Tap one to pick who it was for.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
         items(state.feed, key = { it.id }) { item ->
             when (item) {
-                is FeedItem.Spend -> ExpenseRow(item.expense, trip, uid, onClick = { selected = item.expense })
+                is FeedItem.Spend -> ExpenseRow(
+                    item.expense, trip, uid,
+                    onClick = { if (item.expense.needsSplit) onEdit(item.expense.id) else selected = item.expense },
+                )
                 is FeedItem.Payback -> SettlementRow(item.settlement, trip, uid, vm)
             }
             HorizontalDivider(Modifier.padding(start = 72.dp))
@@ -229,6 +270,7 @@ private fun ExpenseRow(e: Expense, trip: Trip, uid: String, onClick: () -> Unit)
     val myShare = Ledger.splitShares(e.amountPaise, e.splitAmong)[uid] ?: 0
     val payerName = if (e.paidBy == uid) "You" else firstName(payer.name)
     val splitText = when {
+        e.needsSplit -> "split later"
         e.splitAmong.size == trip.memberIds.size -> "everyone"
         e.splitAmong.size == 1 -> "for " + (if (e.splitAmong[0] == uid) "you" else firstName(trip.member(e.splitAmong[0]).name))
         else -> "${e.splitAmong.size} people"
@@ -260,6 +302,10 @@ private fun ExpenseRow(e: Expense, trip: Trip, uid: String, onClick: () -> Unit)
         val lent = if (e.paidBy == uid) e.amountPaise - myShare else 0
         Column(horizontalAlignment = Alignment.End) {
             when {
+                e.needsSplit -> {
+                    Text("⏳ tap to", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("split", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                }
                 e.paidBy == uid && lent > 0 -> {
                     Text("you lent", style = MaterialTheme.typography.labelSmall, color = money.positive)
                     Text(Money.format(lent), color = money.positive, fontWeight = FontWeight.SemiBold)

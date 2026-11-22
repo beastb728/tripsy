@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.tripsy.app.capture.AutoCaptureSettings
 import com.tripsy.app.data.AuthRepository
+import com.tripsy.app.data.LastSplitStore
 import com.tripsy.app.data.TripRepository
 import com.tripsy.app.data.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ class AppContainer(context: Context) {
     val trips by lazy { TripRepository(db) }
 
     val capture by lazy { AutoCaptureSettings(context.applicationContext) }
+    val lastSplits by lazy { LastSplitStore(context.applicationContext) }
 
     /** Set when the app is opened from an invite link; consumed once the user is signed in. */
     val pendingJoinCode = MutableStateFlow<String?>(null)

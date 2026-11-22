@@ -70,6 +70,8 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
 
     fun deleteExpense(id: String) = c.trips.deleteExpense(tripId, id)
 
+    fun setAway(away: Boolean) = c.trips.setAway(tripId, uid, away)
+
     /** I paid someone (e.g. via UPI): pending until they confirm they got it. */
     fun markPaid(t: Transfer) = c.trips.recordSettlement(tripId, t.from, t.to, t.amountPaise, confirmed = false)
 

@@ -42,23 +42,42 @@ class AddExpenseViewModel(
 
     val amountPaise: Long? get() = Money.parseToPaise(amountText)
 
+    /** Who you split with last time in this trip (remembered on this phone). */
+    var lastSplit by mutableStateOf<Set<String>?>(null)
+        private set
+
+    /** Editing a payment that was saved with "Split later". */
+    var needsSplit by mutableStateOf(false)
+        private set
+
     init {
         viewModelScope.launch {
             val t = trip.filterNotNull().first()
             val existing = expenseId?.let { runCatching { c.trips.getExpense(tripId, it) }.getOrNull() }
+            lastSplit = c.lastSplits.get(tripId)?.filter { it in t.memberIds }?.toSet()?.takeIf { it.isNotEmpty() }
             if (existing != null) {
                 amountText = Money.toDecimalString(existing.amountPaise).removeSuffix(".00")
                 description = existing.description
                 paidBy = existing.paidBy
-                splitAmong = existing.splitAmong.toSet()
+                needsSplit = existing.needsSplit
+                // A "split later" payment starts from the usual group rather than the placeholder.
+                splitAmong = if (existing.needsSplit) (lastSplit ?: t.presentIds.toSet()) else existing.splitAmong.toSet()
             } else {
-                // Default: split with everyone. Tap faces to remove people who weren't there.
-                splitAmong = t.memberIds.toSet()
+                // Default: the same group as last time, else everyone who isn't away.
+                splitAmong = lastSplit ?: t.presentIds.toSet()
                 if (prefillAmountPaise > 0) amountText = Money.toDecimalString(prefillAmountPaise).removeSuffix(".00")
                 prefillDescription?.let { description = it }
             }
             ready = true
         }
+    }
+
+    fun selectPresent() {
+        splitAmong = trip.value?.presentIds?.toSet().orEmpty()
+    }
+
+    fun selectLast() {
+        lastSplit?.let { splitAmong = it }
     }
 
     /** Number pad input: digits, one decimal point, max 2 decimals, max ₹99,99,999. */
@@ -85,8 +104,8 @@ class AddExpenseViewModel(
         splitAmong = if (memberUid in splitAmong) splitAmong - memberUid else splitAmong + memberUid
     }
 
-    fun selectAll(all: Boolean) {
-        splitAmong = if (all) trip.value?.memberIds?.toSet().orEmpty() else emptySet()
+    fun clearSplit() {
+        splitAmong = emptySet()
     }
 
     /** Returns true when saved. */
@@ -99,6 +118,7 @@ class AddExpenseViewModel(
         // Keep split order stable (join order) so it reads nicely everywhere.
         val ordered = trip.value?.memberIds?.filter { it in splitAmong } ?: splitAmong.toList()
         c.trips.saveExpense(tripId, expenseId, description, amount!!, paidBy, ordered, uid)
+        c.lastSplits.set(tripId, ordered)
         return true
     }
 

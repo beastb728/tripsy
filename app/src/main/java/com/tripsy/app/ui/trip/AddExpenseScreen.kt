@@ -24,6 +24,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -136,18 +137,39 @@ fun AddExpenseScreen(
                 }
 
                 // Who it was for
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Split with", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    val all = vm.splitAmong.size == members.size
-                    TextButton(onClick = { vm.selectAll(!all) }) { Text(if (all) "Clear" else "Everyone") }
+                if (vm.needsSplit) {
+                    Text(
+                        "⏳ Saved with \"Split later\". Pick who it was for, then save.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                Text("Split with", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val present = t.presentIds.toSet()
+                    FilterChip(
+                        selected = vm.splitAmong == present,
+                        onClick = vm::selectPresent,
+                        label = { Text(if (present.size == members.size) "Everyone" else "Everyone here") },
+                    )
+                    val last = vm.lastSplit
+                    if (last != null && last != present) {
+                        FilterChip(
+                            selected = vm.splitAmong == last,
+                            onClick = vm::selectLast,
+                            label = { Text("Same as last time (${last.size})") },
+                        )
+                    }
+                    FilterChip(selected = false, onClick = vm::clearSplit, label = { Text("Clear") })
                 }
                 FlowRow {
                     members.forEach { m ->
+                        val name = if (m.uid == uid) "You" else firstName(m.name)
                         FaceChip(
                             member = m,
                             selected = m.uid in vm.splitAmong,
                             onClick = { vm.toggle(m.uid) },
-                            label = if (m.uid == uid) "You" else firstName(m.name),
+                            label = if (m.away) "$name · away" else name,
                         )
                     }
                 }
@@ -160,7 +182,14 @@ fun AddExpenseScreen(
                 onClick = { if (vm.save()) onDone() },
                 modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().height(52.dp),
             ) {
-                Text(if (expenseId == null) "Save" else "Save changes", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        expenseId == null -> "Save"
+                        vm.needsSplit -> "Save split"
+                        else -> "Save changes"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
         }
     }
