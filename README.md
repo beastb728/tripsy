@@ -13,7 +13,8 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - Settle up: fewest transfers, "Pay with UPI" opens GPay/PhonePe with the amount filled in
 - Payments count once the receiver taps "Got it"
 - Works offline: expenses save to the phone and sync when there's signal
-- **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Skip**. Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
+- **Smarter splitting:** "I'm away" leaves you out of new splits; the add screen offers "Everyone here" and "Same as last time"; **Later** on a payment prompt saves it to a "Needs splitting" list that stays out of balances until someone picks who it was for
+- **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Later** (swipe away to skip). Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
 
 ## One-time Firebase setup (free, ~10 minutes)
 1. Go to <https://console.firebase.google.com> → **Add project** (Analytics not needed).

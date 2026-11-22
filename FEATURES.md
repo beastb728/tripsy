@@ -17,13 +17,13 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Mark as settled (confirmed by the person who received the money)
 - Offline mode (Firestore offline support)
 
-## UPI auto-capture & smarter splitting — auto-capture ✅ v0.2, rest in progress
-- Notification listener: reads UPI payment notifications (GPay, PhonePe, Paytm, bank apps)
-  and pops up "₹X to Merchant. Add to trip?" with [Everyone] [Pick people] [Skip]
-- Trip mode: only asks while a trip is active
-- "Same group as last time" suggestion
-- "I'm away" switch
-- "Split later" list with a nightly reminder
+## UPI auto-capture & smarter splitting — ✅ first part shipped in v0.2–v0.3
+- ✅ v0.2 Notification listener: reads UPI app notifications and bank debit SMS
+  and pops up "₹X to Merchant. Add to trip?" with [Everyone] [Pick people] [Later] (swipe to skip)
+- ✅ v0.2 Trip mode: only asks while auto-add is on for a trip
+- ✅ v0.3 "Same group as last time" suggestion
+- ✅ v0.3 "I'm away" switch
+- ✅ v0.3 "Split later" list (kept out of balances until split); nightly reminder still to do
 - Uneven splits (by share, by exact amount) and "paid for someone" entries
 - Split by item; claim your dish from a bill photo (ML Kit OCR, free, on-device)
 - Car groups and room groups (fuel/tolls by car, hotel by room)
