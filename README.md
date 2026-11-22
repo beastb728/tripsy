@@ -4,7 +4,7 @@ Log every trip payment on the spot, split it with exactly the people it was for,
 
 Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full roadmap: [FEATURES.md](FEATURES.md).
 
-## What Phase 1 does
+## What it does
 - Google sign-in
 - Create a trip; invite friends by QR code, 6-letter code or `tripsy://join/CODE` link
 - Add an expense in seconds: number pad, quick labels (🍛 Food, ⛽ Fuel…), who paid, and face chips for who it was for (everyone by default, tap to remove)
@@ -13,6 +13,7 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - Settle up: fewest transfers, "Pay with UPI" opens GPay/PhonePe with the amount filled in
 - Payments count once the receiver taps "Got it"
 - Works offline: expenses save to the phone and sync when there's signal
+- **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Skip**. Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
 
 ## One-time Firebase setup (free, ~10 minutes)
 1. Go to <https://console.firebase.google.com> → **Add project** (Analytics not needed).
@@ -39,7 +40,8 @@ Unit tests (split maths, settle-up, money formatting, UPI links, join codes):
 ```
 Without `google-services.json` the app still builds, and shows a setup screen at launch.
 
-## Known limits (Phase 1)
+## Known limits
 - `tripsy://` links aren't clickable in WhatsApp; friends use the QR or code. Real https invite links come with Firebase Hosting later.
 - Creating or joining a trip needs internet; adding expenses doesn't.
 - Some UPI apps limit amounts on payment links to personal UPI IDs. "Copy UPI ID" is the fallback.
+- Auto-add recognises common UPI app and bank SMS wording; unusual formats may be missed (add those manually). iPhone can't read notifications, so it's Android-only.

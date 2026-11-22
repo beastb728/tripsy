@@ -6,7 +6,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 
 ---
 
-## Phase 1 — Core (MVP)
+## Group expense splitting — ✅ shipped in v0.1
 - Google sign-in
 - Create a trip; join by link or QR code (NFC bump later)
 - Live trip feed: every expense visible to everyone as it happens
@@ -17,7 +17,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Mark as settled (confirmed by the person who received the money)
 - Offline mode (Firestore offline support)
 
-## Phase 2 — Auto-capture & smart splitting
+## UPI auto-capture & smarter splitting — auto-capture ✅ v0.2, rest in progress
 - Notification listener: reads UPI payment notifications (GPay, PhonePe, Paytm, bank apps)
   and pops up "₹X to Merchant. Add to trip?" with [Everyone] [Pick people] [Skip]
 - Trip mode: only asks while a trip is active
@@ -38,7 +38,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Screenshot import (for iPhone users / missed notifications)
 - Voice entry ("300 at dhaba for me, Amit and Priya")
 
-## Phase 3 — No more arguments
+## Trust & fair play (no more arguments)
 - Everyone confirms or rejects their own share (auto-accept after a few hours)
 - Anyone can add or remove themselves; every change shown in the feed (edit history)
 - "Get me one too 🙏" requests from friends who aren't there
@@ -48,7 +48,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Admin role (trip creator can fix mistakes)
 - Lock the trip (final numbers frozen once everyone agrees)
 
-## Phase 4 — Money tricks
+## Money tools
 - "Who should pay next?" suggestion to keep balances even
 - Budget meter (per person, warning at 80%)
 - Pre-trip bookings (train tickets, hotel deposit)
@@ -61,7 +61,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Nudges and owe-meme reminders for people who owe money
 - Export to PDF or spreadsheet
 
-## Phase 5 — Live group tracking & safety
+## Live map & travel safety
 - Live map of everyone during the trip (opt-in per person, stops when the trip ends)
 - Optional GPS to mark who's nearby/away in the split popup (a hint, never a rule)
 - Convoy mode for bikers: who's ahead/behind, alert when someone falls back more than 2 km
@@ -76,7 +76,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Emergency info card (blood group, emergency contact)
 - Low-power tracking mode (updates every few minutes)
 
-## Phase 6 — Group communication & planning
+## Group comms & trip planning
 - Push-to-talk walkie-talkie for the group
 - Quick signals: "Fuel stop ⛽" "Food 🍛" "Slow down ⚠️" "Wait for me ✋"
 - Shared itinerary with places, times and estimated cost
@@ -86,7 +86,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Weather and road alerts along the route
 - Trip templates (reuse the same group, cars, rooms)
 
-## Phase 7 — Social, fun & memories
+## Social, fun & memories
 - Expense reactions (😂 🔥 💀) and comments
 - Daily recap at night
 - Live leaderboard (most generous, most in debt)
@@ -107,7 +107,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - **Battery:** live tracking drains phones; offer low-power mode
 - **Privacy:** location sharing opt-in per person, auto-off when the trip ends
 - **iPhone:** no notification access; manual, voice or screenshot entry only
-- **Scope:** build phase by phase; ship Phase 1 and test it on a real trip first
+- **Scope:** ship one milestone at a time (tagged v0.1, v0.2, …) and test each on a real trip
 
 ## Name ideas
 Tripsy · Squad · Yatra · GoGang · Caravan
