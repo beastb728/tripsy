@@ -6,6 +6,8 @@ data class Member(
     val name: String,
     val photoUrl: String? = null,
     val upiId: String? = null,
+    /** Flipped by the member themselves ("I'm away"): left out of new splits by default. */
+    val away: Boolean = false,
 )
 
 data class Trip(
@@ -22,6 +24,10 @@ data class Trip(
         get() = memberIds.map { members[it] ?: Member(it, "Friend") }
 
     fun member(uid: String): Member = members[uid] ?: Member(uid, "Friend")
+
+    /** Everyone who hasn't marked themselves away: the default people to split with. */
+    val presentIds: List<String>
+        get() = memberIds.filterNot { members[it]?.away == true }.ifEmpty { memberIds }
 }
 
 /** All money is stored as whole paise (₹1 = 100) so splits never hit floating-point errors. */
@@ -33,6 +39,8 @@ data class Expense(
     val splitAmong: List<String>,
     val createdBy: String,
     val createdAt: Long,
+    /** Saved with "Split later": kept out of balances until someone picks who it was for. */
+    val needsSplit: Boolean = false,
 )
 
 /** A repayment between two people. Only counts toward balances once the receiver confirms it. */

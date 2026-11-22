@@ -93,6 +93,11 @@ class TripRepository(private val db: FirebaseFirestore) {
         return tripId
     }
 
+    /** "I'm away": you're left out of new splits by default until you switch it back. */
+    fun setAway(tripId: String, uid: String, away: Boolean) {
+        trips.document(tripId).update("members.$uid.away", away)
+    }
+
     suspend fun renameTrip(tripId: String, name: String) {
         trips.document(tripId).update("name", name.trim()).await()
     }
@@ -111,6 +116,7 @@ class TripRepository(private val db: FirebaseFirestore) {
         paidBy: String,
         splitAmong: List<String>,
         createdBy: String,
+        needsSplit: Boolean = false,
     ) {
         require(amountPaise > 0) { "Amount must be more than zero" }
         require(splitAmong.isNotEmpty()) { "Pick at least one person to split with" }
@@ -119,6 +125,7 @@ class TripRepository(private val db: FirebaseFirestore) {
             "amountPaise" to amountPaise,
             "paidBy" to paidBy,
             "splitAmong" to splitAmong.distinct(),
+            "needsSplit" to needsSplit,
             "updatedAt" to FieldValue.serverTimestamp(),
         )
         if (expenseId == null) {
@@ -160,7 +167,7 @@ class TripRepository(private val db: FirebaseFirestore) {
 
 // ---- Mapping (manual, so a malformed document can't crash the app) ----
 
-private fun Member.toMap() = mapOf("name" to name, "photoUrl" to photoUrl, "upiId" to upiId)
+private fun Member.toMap() = mapOf("name" to name, "photoUrl" to photoUrl, "upiId" to upiId, "away" to away)
 
 private fun DocumentSnapshot.millis(field: String): Long =
     getTimestamp(field, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
@@ -179,6 +186,7 @@ private fun DocumentSnapshot.toTrip(): Trip? {
             name = m["name"] as? String ?: "Friend",
             photoUrl = m["photoUrl"] as? String,
             upiId = (m["upiId"] as? String)?.takeIf { it.isNotBlank() },
+            away = m["away"] as? Boolean ?: false,
         )
     }.toMap()
     return Trip(
@@ -204,6 +212,7 @@ private fun DocumentSnapshot.toExpense(): Expense? {
         splitAmong = stringList("splitAmong"),
         createdBy = getString("createdBy").orEmpty(),
         createdAt = millis("createdAt"),
+        needsSplit = getBoolean("needsSplit") ?: false,
     )
 }
 

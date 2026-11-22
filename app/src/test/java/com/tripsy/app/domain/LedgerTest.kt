@@ -93,6 +93,34 @@ class LedgerTest {
     }
 
     @Test
+    fun `split-later expenses stay out of balances until split`() {
+        val later = expense(60000, "rahul", "rahul").copy(needsSplit = true)
+        val b = Ledger.balances(five, listOf(later), emptyList())
+        assertTrue(b.values.all { it == 0L })
+        assertEquals(0L, Ledger.spentBy("rahul", listOf(later)))
+
+        val split = later.copy(needsSplit = false, splitAmong = listOf("rahul", "amit", "priya"))
+        assertEquals(-20000L, Ledger.balances(five, listOf(split), emptyList())["amit"])
+    }
+
+    @Test
+    fun `away members are left out of the default split`() {
+        val trip = com.tripsy.app.model.Trip(
+            id = "t", name = "Goa", createdBy = "rahul", joinCode = "ABC234",
+            memberIds = listOf("rahul", "amit", "neha"),
+            members = mapOf(
+                "rahul" to com.tripsy.app.model.Member("rahul", "Rahul"),
+                "amit" to com.tripsy.app.model.Member("amit", "Amit"),
+                "neha" to com.tripsy.app.model.Member("neha", "Neha", away = true),
+            ),
+            createdAt = 0,
+        )
+        assertEquals(listOf("rahul", "amit"), trip.presentIds)
+        val everyoneAway = trip.copy(members = trip.members.mapValues { it.value.copy(away = true) })
+        assertEquals(trip.memberIds, everyoneAway.presentIds)
+    }
+
+    @Test
     fun `spentBy sums a person's shares`() {
         val expenses = listOf(
             expense(30000, "rahul", "rahul", "amit", "priya"),

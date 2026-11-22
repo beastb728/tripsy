@@ -31,6 +31,7 @@ object Ledger {
     ): Map<String, Long> {
         val balance = memberIds.associateWith { 0L }.toMutableMap()
         for (e in expenses) {
+            if (e.needsSplit) continue
             val shares = splitShares(e.amountPaise, e.splitAmong)
             if (shares.isEmpty()) continue
             balance.merge(e.paidBy, e.amountPaise, Long::plus)
@@ -71,5 +72,5 @@ object Ledger {
 
     /** How much [uid] has consumed in total (their shares), regardless of who paid. */
     fun spentBy(uid: String, expenses: List<Expense>): Long =
-        expenses.sumOf { splitShares(it.amountPaise, it.splitAmong)[uid] ?: 0L }
+        expenses.filterNot { it.needsSplit }.sumOf { splitShares(it.amountPaise, it.splitAmong)[uid] ?: 0L }
 }
