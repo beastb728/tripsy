@@ -5,6 +5,7 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.tripsy.app.capture.AutoCaptureSettings
 import com.tripsy.app.data.AuthRepository
 import com.tripsy.app.data.TripRepository
 import com.tripsy.app.data.UserRepository
@@ -30,8 +31,15 @@ class AppContainer(context: Context) {
     val auth by lazy { AuthRepository(FirebaseAuth.getInstance(), users) }
     val trips by lazy { TripRepository(db) }
 
+    val capture by lazy { AutoCaptureSettings(context.applicationContext) }
+
     /** Set when the app is opened from an invite link; consumed once the user is signed in. */
     val pendingJoinCode = MutableStateFlow<String?>(null)
+
+    /** Set when "Pick people" is tapped on a payment prompt; opens a pre-filled add-expense screen. */
+    val pendingCapturedExpense = MutableStateFlow<CapturedExpense?>(null)
 }
+
+data class CapturedExpense(val tripId: String, val amountPaise: Long, val description: String)
 
 val Context.container: AppContainer get() = (applicationContext as TripsyApp).container

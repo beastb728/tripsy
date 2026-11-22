@@ -46,6 +46,9 @@ class TripRepository(private val db: FirebaseFirestore) {
             snap.documents.mapNotNull { it.toSettlement() }
         }
 
+    suspend fun getTrip(tripId: String): Trip? =
+        trips.document(tripId).get().await().toTrip()
+
     suspend fun getExpense(tripId: String, expenseId: String): Expense? =
         expenses(tripId).document(expenseId).get().await().toExpense()
 
