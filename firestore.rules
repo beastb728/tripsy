@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// Paste into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function trip(tripId) { return get(/databases/$(db)/documents/trips/$(tripId)).data; }
+    function isMember(tripId) { return signedIn() && me() in trip(tripId).memberIds; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function membersChanged() {
+      return request.resource.data.members.diff(resource.data.members).affectedKeys();
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid;
+    }
+
+    // Lookup from a 6-letter invite code to the trip. Create-only: a duplicate code fails,
+    // and the app retries with a new one.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && getAfter(/databases/$(db)/documents/trips/$(request.resource.data.tripId)).data.createdBy == me();
+    }
+
+    match /trips/{tripId} {
+      allow read: if signedIn() && me() in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == me()
+        && request.resource.data.memberIds == [me()];
+
+      allow update: if signedIn() && (
+        // Joining: a non-member may add only themselves.
+        (!(me() in resource.data.memberIds)
+          && changed().hasOnly(['memberIds', 'members'])
+          && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([me()].toSet())
+          && membersChanged().hasOnly([me()]))
+        ||
+        // Members: rename the trip, or update their own profile entry (e.g. UPI ID).
+        (me() in resource.data.memberIds
+          && changed().hasOnly(['name', 'members'])
+          && membersChanged().hasOnly([me()]))
+      );
+
+      match /expenses/{expenseId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId)
+          && request.resource.data.createdBy == me()
+          && request.resource.data.amountPaise is int
+          && request.resource.data.amountPaise > 0
+          && request.resource.data.splitAmong.size() > 0;
+        // Any member can fix or remove an expense; changes show up live in everyone's feed.
+        allow update: if isMember(tripId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.amountPaise > 0
+          && request.resource.data.splitAmong.size() > 0;
+        allow delete: if isMember(tripId);
+      }
+
+      match /settlements/{settlementId} {
+        allow read: if isMember(tripId);
+        // Payer says "I paid" (pending), or receiver says "I got it" (confirmed).
+        allow create: if isMember(tripId)
+          && request.resource.data.amountPaise > 0
+          && ((request.resource.data.from == me() && request.resource.data.confirmed == false)
+            || (request.resource.data.to == me() && request.resource.data.confirmed == true));
+        // Only the receiver can confirm.
+        allow update: if isMember(tripId)
+          && resource.data.to == me()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmed']);
+        // The payer can undo while it's still pending.
+        allow delete: if isMember(tripId) && resource.data.from == me() && resource.data.confirmed == false;
+      }
+    }
+  }
+}
