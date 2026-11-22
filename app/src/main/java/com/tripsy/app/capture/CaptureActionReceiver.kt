@@ -10,12 +10,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Handles the "Split with everyone" and "Not a trip expense" buttons on a payment prompt. */
+/**
+ * Handles the "Everyone" and "Later" buttons on a payment prompt.
+ * Everyone: split between everyone who isn't marked away.
+ * Later: save it now so it isn't forgotten, but keep it out of balances until someone splits it.
+ */
 class CaptureActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         NotificationManagerCompat.from(context).cancel(intent.getIntExtra(CaptureNotifier.EXTRA_NOTIFICATION_ID, 0))
-        if (intent.action != CaptureNotifier.ACTION_EVERYONE) return
+        val later = intent.action == CaptureNotifier.ACTION_LATER
+        if (intent.action != CaptureNotifier.ACTION_EVERYONE && !later) return
 
         val tripId = intent.getStringExtra(CaptureNotifier.EXTRA_TRIP_ID) ?: return
         val tripName = intent.getStringExtra(CaptureNotifier.EXTRA_TRIP_NAME) ?: "your trip"
@@ -29,8 +34,9 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 val c = context.applicationContext.container
                 val uid = c.auth.currentUid ?: return@launch
                 val trip = c.trips.getTrip(tripId) ?: return@launch
-                c.trips.saveExpense(tripId, null, description, amount, uid, trip.memberIds, uid)
-                CaptureNotifier.showAdded(context, tripName, amount, trip.memberIds.size)
+                val people = trip.presentIds
+                c.trips.saveExpense(tripId, null, description, amount, uid, people, uid, needsSplit = later)
+                CaptureNotifier.showAdded(context, tripName, amount, people.size, later)
             } catch (e: Exception) {
                 Log.w("Tripsy", "Couldn't add captured payment", e)
             } finally {

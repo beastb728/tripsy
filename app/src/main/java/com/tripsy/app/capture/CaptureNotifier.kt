@@ -20,7 +20,7 @@ object CaptureNotifier {
     private val ids = AtomicInteger((System.currentTimeMillis() % 100_000).toInt())
 
     const val ACTION_EVERYONE = "com.tripsy.app.capture.EVERYONE"
-    const val ACTION_SKIP = "com.tripsy.app.capture.SKIP"
+    const val ACTION_LATER = "com.tripsy.app.capture.LATER"
     const val EXTRA_TRIP_ID = "trip_id"
     const val EXTRA_TRIP_NAME = "trip_name"
     const val EXTRA_AMOUNT = "amount_paise"
@@ -71,20 +71,20 @@ object CaptureNotifier {
         val notification = NotificationCompat.Builder(context, CHANNEL_PROMPTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText("Add to ${trip.name}?")
+            .setContentText("Add to ${trip.name}? Swipe away to skip.")
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pickPeople)
             .setAutoCancel(true)
             .addAction(0, "Everyone", broadcast(ACTION_EVERYONE, 1))
             .addAction(0, "Pick people", pickPeople)
-            .addAction(0, "Skip", broadcast(ACTION_SKIP, 2))
+            .addAction(0, "Later", broadcast(ACTION_LATER, 2))
             .build()
         nm.notify(id, notification)
     }
 
     @SuppressLint("MissingPermission")
-    fun showAdded(context: Context, tripName: String, amountPaise: Long, people: Int) {
+    fun showAdded(context: Context, tripName: String, amountPaise: Long, people: Int, later: Boolean = false) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
         ensureChannels(context)
@@ -92,8 +92,13 @@ object CaptureNotifier {
             ids.incrementAndGet(),
             NotificationCompat.Builder(context, CHANNEL_DONE)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Added ${Money.format(amountPaise)} to $tripName ✅")
-                .setContentText("Split between $people ${if (people == 1) "person" else "people"}")
+                .setContentTitle(
+                    if (later) "Saved ${Money.format(amountPaise)} to $tripName ⏳" else "Added ${Money.format(amountPaise)} to $tripName ✅",
+                )
+                .setContentText(
+                    if (later) "Pick who it was for in the trip's \"Needs splitting\" list"
+                    else "Split between $people ${if (people == 1) "person" else "people"}",
+                )
                 .setTimeoutAfter(5_000)
                 .setAutoCancel(true)
                 .build(),
