@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -44,6 +46,15 @@ fun TripsyRoot() {
 @Composable
 private fun AppNavHost(uid: String) {
     val nav = rememberNavController()
+    val container = LocalContext.current.container
+    val captured by container.pendingCapturedExpense.collectAsStateWithLifecycle()
+    // "Pick people" on a payment prompt → trip → pre-filled add-expense screen.
+    LaunchedEffect(captured) {
+        val p = captured ?: return@LaunchedEffect
+        container.pendingCapturedExpense.value = null
+        nav.navigate("trip/${p.tripId}") { popUpTo("trips") }
+        nav.navigate("trip/${p.tripId}/expense?amount=${p.amountPaise}&desc=${Uri.encode(p.description)}")
+    }
     NavHost(navController = nav, startDestination = "trips") {
         composable("trips") {
             TripsScreen(uid = uid, onOpenTrip = { nav.navigate("trip/$it") })
@@ -60,15 +71,19 @@ private fun AppNavHost(uid: String) {
             )
         }
         composable(
-            "trip/{tripId}/expense?expenseId={expenseId}",
+            "trip/{tripId}/expense?expenseId={expenseId}&amount={amount}&desc={desc}",
             arguments = listOf(
                 navArgument("tripId") { type = NavType.StringType },
                 navArgument("expenseId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("amount") { type = NavType.LongType; defaultValue = 0L },
+                navArgument("desc") { type = NavType.StringType; nullable = true; defaultValue = null },
             ),
         ) { entry ->
             AddExpenseScreen(
                 tripId = entry.arguments!!.getString("tripId")!!,
                 expenseId = entry.arguments?.getString("expenseId"),
+                prefillAmountPaise = entry.arguments?.getLong("amount") ?: 0L,
+                prefillDescription = entry.arguments?.getString("desc"),
                 uid = uid,
                 onDone = { nav.popBackStack() },
             )

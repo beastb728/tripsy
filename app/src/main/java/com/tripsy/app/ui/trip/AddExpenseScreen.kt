@@ -57,11 +57,20 @@ private val quickLabels = listOf("🍛 Food", "☕ Chai", "⛽ Fuel", "🏨 Stay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AddExpenseScreen(tripId: String, expenseId: String?, uid: String, onDone: () -> Unit) {
+fun AddExpenseScreen(
+    tripId: String,
+    expenseId: String?,
+    uid: String,
+    onDone: () -> Unit,
+    prefillAmountPaise: Long = 0,
+    prefillDescription: String? = null,
+) {
     val c = LocalContext.current.container
     val vm: AddExpenseViewModel = viewModel(
-        key = "add_${tripId}_$expenseId",
-        factory = viewModelFactory { initializer { AddExpenseViewModel(c, tripId, expenseId, uid) } },
+        key = "add_${tripId}_${expenseId}_$prefillAmountPaise",
+        factory = viewModelFactory {
+            initializer { AddExpenseViewModel(c, tripId, expenseId, uid, prefillAmountPaise, prefillDescription) }
+        },
     )
     val trip by vm.trip.collectAsStateWithLifecycle()
 

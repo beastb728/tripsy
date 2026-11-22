@@ -118,6 +118,7 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
             trip == null -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { Text(state.error ?: "Trip not found") }
             else -> Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 SummaryCard(state)
+                AutoCaptureCard(trip)
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Feed") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Settle up") })

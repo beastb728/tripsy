@@ -21,6 +21,9 @@ class AddExpenseViewModel(
     private val tripId: String,
     val expenseId: String?,
     private val uid: String,
+    /** From an auto-captured UPI payment. */
+    private val prefillAmountPaise: Long = 0,
+    private val prefillDescription: String? = null,
 ) : ViewModel() {
 
     val trip: StateFlow<Trip?> = c.trips.observeTrip(tripId)
@@ -51,6 +54,8 @@ class AddExpenseViewModel(
             } else {
                 // Default: split with everyone. Tap faces to remove people who weren't there.
                 splitAmong = t.memberIds.toSet()
+                if (prefillAmountPaise > 0) amountText = Money.toDecimalString(prefillAmountPaise).removeSuffix(".00")
+                prefillDescription?.let { description = it }
             }
             ready = true
         }
