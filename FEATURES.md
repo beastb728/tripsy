@@ -1,0 +1,113 @@
+# Travel Companion App — Feature Roadmap
+
+Android native (Kotlin + Jetpack Compose) · Google sign-in · Firebase (free Spark plan)
+
+Money splitting is the hook that gets the group in; trip features keep them using it.
+
+---
+
+## Phase 1 — Core (MVP)
+- Google sign-in
+- Create a trip; join by link or QR code (NFC bump later)
+- Live trip feed: every expense visible to everyone as it happens
+- Fast manual entry: number pad (voice entry later)
+- Face-chip split popup: everyone selected by default, tap to remove
+- Balances + live trip total
+- Fewest-transfers settle-up with one-tap UPI links (`upi://pay?...`)
+- Mark as settled (confirmed by the person who received the money)
+- Offline mode (Firestore offline support)
+
+## Phase 2 — Auto-capture & smart splitting
+- Notification listener: reads UPI payment notifications (GPay, PhonePe, Paytm, bank apps)
+  and pops up "₹X to Merchant. Add to trip?" with [Everyone] [Pick people] [Skip]
+- Trip mode: only asks while a trip is active
+- "Same group as last time" suggestion
+- "I'm away" switch
+- "Split later" list with a nightly reminder
+- Uneven splits (by share, by exact amount) and "paid for someone" entries
+- Split by item; claim your dish from a bill photo (ML Kit OCR, free, on-device)
+- Car groups and room groups (fuel/tolls by car, hotel by room)
+- Preference-based exclusions (non-drinker, veg), using merchant names
+- Join/leave dates for late joiners and early leavers
+- Couples count as one share (optional)
+- Sub-trips (e.g. "Beach day" group inside the main trip)
+- Merchant memory (IRCTC → travel, everyone)
+- Time-of-day guess (1 AM bar → "Night-out crew only?")
+- Repeat payments (hotel per night)
+- Tip and round-off buttons
+- Screenshot import (for iPhone users / missed notifications)
+- Voice entry ("300 at dhaba for me, Amit and Priya")
+
+## Phase 3 — No more arguments
+- Everyone confirms or rejects their own share (auto-accept after a few hours)
+- Anyone can add or remove themselves; every change shown in the feed (edit history)
+- "Get me one too 🙏" requests from friends who aren't there
+- Duplicate catcher ("Same expense? Merge?")
+- Dispute vote (group poll, majority wins)
+- Proof attachment (UPI receipt screenshot / bill photo)
+- Admin role (trip creator can fix mistakes)
+- Lock the trip (final numbers frozen once everyone agrees)
+
+## Phase 4 — Money tricks
+- "Who should pay next?" suggestion to keep balances even
+- Budget meter (per person, warning at 80%)
+- Pre-trip bookings (train tickets, hotel deposit)
+- Shared money pool / kitty
+- Advance payments, deducted later
+- Cash tracker (ATM withdrawals, cash spends against it)
+- Settle with whoever's simplest; swap debts (Amit pays Priya directly)
+- Foreign trips: auto currency conversion
+- Auto categories (food, travel, stay, fun) with a pie chart
+- Nudges and owe-meme reminders for people who owe money
+- Export to PDF or spreadsheet
+
+## Phase 5 — Live group tracking & safety
+- Live map of everyone during the trip (opt-in per person, stops when the trip ends)
+- Optional GPS to mark who's nearby/away in the split popup (a hint, never a rule)
+- Convoy mode for bikers: who's ahead/behind, alert when someone falls back more than 2 km
+- "Regroup here" pin with distance for everyone
+- Arrival alerts ("Neha reached the hotel ✅")
+- Battery status of group members
+- SOS button (location + alarm to everyone)
+- "Stopped too long" check (biker not moving for 15 min on a highway)
+- Crash detection (sudden stop → SOS countdown)
+- Check-in timer for solo treks
+- Offline breadcrumbs (trail saved without internet)
+- Emergency info card (blood group, emergency contact)
+- Low-power tracking mode (updates every few minutes)
+
+## Phase 6 — Group communication & planning
+- Push-to-talk walkie-talkie for the group
+- Quick signals: "Fuel stop ⛽" "Food 🍛" "Slow down ⚠️" "Wait for me ✋"
+- Shared itinerary with places, times and estimated cost
+- Group polls ("Where for dinner?")
+- Shared packing list / to-do list (who's bringing what)
+- Booking vault (PNRs, hotel confirmations, tickets)
+- Weather and road alerts along the route
+- Trip templates (reuse the same group, cars, rooms)
+
+## Phase 7 — Social, fun & memories
+- Expense reactions (😂 🔥 💀) and comments
+- Daily recap at night
+- Live leaderboard (most generous, most in debt)
+- Challenges ("Keep today under ₹1,000 each") with badges
+- Spending map (each expense pinned where it was paid)
+- Shared trip album, auto-sorted by day and location; photos linked to expenses
+- Trip route replay (animated map)
+- Trip Wrapped: who funded the trip, spending personalities, km travelled, top moments, trip map
+- Year in review, friend stats ("You and Amit: 6 trips")
+- Ongoing groups (flatmates, office lunch)
+
+---
+
+## Things to watch out for
+- **Firebase free plan:** avoid Cloud Functions (needs paid Blaze plan); do balance math on the phone
+- **Play Store:** one-time $25 developer fee; background location needs strong justification
+  (safety/convoy is valid); notification access needs a permission declaration
+- **Battery:** live tracking drains phones; offer low-power mode
+- **Privacy:** location sharing opt-in per person, auto-off when the trip ends
+- **iPhone:** no notification access; manual, voice or screenshot entry only
+- **Scope:** build phase by phase; ship Phase 1 and test it on a real trip first
+
+## Name ideas
+Tripsy · Squad · Yatra · GoGang · Caravan

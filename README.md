@@ -1,0 +1,45 @@
+# Tripsy
+
+Log every trip payment on the spot, split it with exactly the people it was for, and settle up with one-tap UPI links.
+
+Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full roadmap: [FEATURES.md](FEATURES.md).
+
+## What Phase 1 does
+- Google sign-in
+- Create a trip; invite friends by QR code, 6-letter code or `tripsy://join/CODE` link
+- Add an expense in seconds: number pad, quick labels (🍛 Food, ⛽ Fuel…), who paid, and face chips for who it was for (everyone by default, tap to remove)
+- Live feed for the whole group; tap an expense to edit or delete it
+- Trip total, your share, and whether you owe or get back
+- Settle up: fewest transfers, "Pay with UPI" opens GPay/PhonePe with the amount filled in
+- Payments count once the receiver taps "Got it"
+- Works offline: expenses save to the phone and sync when there's signal
+
+## One-time Firebase setup (free, ~10 minutes)
+1. Go to <https://console.firebase.google.com> → **Add project** (Analytics not needed).
+2. **Add app → Android**. Package name: `com.tripsy.app`.
+3. Add your debug SHA-1 (needed for Google sign-in):
+   ```bash
+   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+   ```
+   If `~/.android/debug.keystore` doesn't exist yet, build the app once first.
+4. **Authentication → Get started → Sign-in method → Google → Enable**.
+5. **Firestore Database → Create database** (production mode, a region near you, e.g. `asia-south1`).
+6. **Firestore → Rules**: paste the contents of [firestore.rules](firestore.rules) → Publish.
+7. **Project settings → Your apps → download `google-services.json`** and put it in `app/`.
+   Do this *after* step 4, so it contains the Google sign-in client ID.
+
+## Build and run
+Open the folder in Android Studio and press Run, or:
+```bash
+./gradlew :app:installDebug
+```
+Unit tests (split maths, settle-up, money formatting, UPI links, join codes):
+```bash
+./gradlew :app:testDebugUnitTest
+```
+Without `google-services.json` the app still builds, and shows a setup screen at launch.
+
+## Known limits (Phase 1)
+- `tripsy://` links aren't clickable in WhatsApp; friends use the QR or code. Real https invite links come with Firebase Hosting later.
+- Creating or joining a trip needs internet; adding expenses doesn't.
+- Some UPI apps limit amounts on payment links to personal UPI IDs. "Copy UPI ID" is the fallback.
