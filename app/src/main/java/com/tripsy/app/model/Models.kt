@@ -93,3 +93,50 @@ data class MemberLocation(
     val sos: Boolean,
     val sosAt: Long,
 )
+
+// ---- Planning ----
+
+/** "Where for dinner?" Each member has at most one vote; they can change it until it's closed. */
+data class Poll(
+    val id: String,
+    val question: String,
+    val options: List<String>,
+    /** uid → index into [options]. */
+    val votes: Map<String, Int>,
+    val createdBy: String,
+    val closed: Boolean,
+    val createdAt: Long,
+)
+
+/** One stop on the itinerary. [day] is free text ("Day 1", "Sat 23 Nov") so it fits any trip. */
+data class PlanItem(
+    val id: String,
+    val day: String,
+    val time: String,
+    val title: String,
+    val estimatePaise: Long?,
+    val createdBy: String,
+    val createdAt: Long,
+)
+
+/** Shared packing / to-do list: "Speaker", brought by Amit. */
+data class PackItem(
+    val id: String,
+    val text: String,
+    val bringer: String?,
+    val done: Boolean,
+    val createdAt: Long,
+)
+
+/** Booking vault: train PNRs, hotel confirmation numbers, tickets (text only). */
+data class Booking(
+    val id: String,
+    val title: String,
+    val reference: String,
+    val notes: String,
+    val createdBy: String,
+    val createdAt: Long,
+)
+
+/** Convoy quick signal: "⛽ Fuel stop", "✋ Wait for me"… */
+data class Signal(val id: String, val from: String, val kind: String, val createdAt: Long)
