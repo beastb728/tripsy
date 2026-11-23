@@ -17,6 +17,7 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - **Fair play:** everyone confirms their own share ("✓ Mine" / "Not me", silence counts as yes after 6 hours), can add or remove themselves, and every edit or deletion is shown in the feed. Saving the same amount twice within 30 minutes asks "Already added?". The trip creator can lock the trip so the numbers can't change during settle-up.
 - **Money tools** (Insights tab): who should pay next, a per-person budget meter, spending by category and per person, and export to a spreadsheet (CSV)
 - **Live map & safety** (📍 in the trip's top bar): opt-in location sharing with a visible notification, everyone's pin with last seen and battery, a "Regroup here" pin, alerts when someone is 2 km+ from the group, and an 🆘 SOS button that alerts everyone who's sharing
+- **Plan tab:** group polls, a day-by-day itinerary with rough costs, a shared packing list ("I'll bring it"), and a booking vault for PNRs and confirmation numbers. On the map, one-tap convoy signals (⛽ Fuel stop, ✋ Wait for me…) alert everyone who's sharing
 - **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Later** (swipe away to skip). Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
 
 ## One-time Firebase setup (free, ~10 minutes)

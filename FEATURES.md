@@ -78,13 +78,13 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Low-power tracking mode (updates every few minutes)
 - SOS alerts to people who aren't sharing their location (needs push notifications → server)
 
-## Group comms & trip planning
-- Push-to-talk walkie-talkie for the group
-- Quick signals: "Fuel stop ⛽" "Food 🍛" "Slow down ⚠️" "Wait for me ✋"
-- Shared itinerary with places, times and estimated cost
-- Group polls ("Where for dinner?")
-- Shared packing list / to-do list (who's bringing what)
-- Booking vault (PNRs, hotel confirmations, tickets)
+## Group comms & trip planning — ✅ most shipped in v0.7
+- ✅ v0.7 Quick signals on the map: ⛽ Fuel stop · 🍛 Food break · ✋ Wait for me · ⚠️ Slow down · ✅ Reached (alerts everyone sharing their location)
+- ✅ v0.7 Shared itinerary by day, sorted by time, with rough costs and a per-person estimate
+- ✅ v0.7 Group polls (2–6 options, change your vote, creator closes, 🏆 winner)
+- ✅ v0.7 Shared packing list: "I'll bring it", tick off when packed, unclaimed items highlighted
+- ✅ v0.7 Booking vault (PNRs, confirmation numbers, notes; tap to copy). Text only: file uploads need the paid plan
+- Push-to-talk walkie-talkie for the group (needs a voice streaming server)
 - Weather and road alerts along the route
 - Trip templates (reuse the same group, cars, rooms)
 
