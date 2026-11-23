@@ -88,6 +88,37 @@ service cloud.firestore {
         allow write: if isMember(tripId) && uid == me();
       }
 
+      // Planning: everyone in the trip can add, edit and remove itinerary stops, packing items
+      // and bookings. Polls: anyone can vote (only their own vote); the creator closes or deletes.
+      match /itinerary/{itemId} {
+        allow read, write: if isMember(tripId);
+      }
+      match /packing/{itemId} {
+        allow read, write: if isMember(tripId);
+      }
+      match /bookings/{itemId} {
+        allow read, write: if isMember(tripId);
+      }
+      match /polls/{pollId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId)
+          && request.resource.data.createdBy == me()
+          && request.resource.data.options.size() >= 2
+          && request.resource.data.options.size() <= 6;
+        allow update: if isMember(tripId) && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+            && request.resource.data.votes.diff(resource.data.votes).affectedKeys().hasOnly([me()])
+            && resource.data.closed == false)
+          || (me() == resource.data.createdBy
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])));
+        allow delete: if isMember(tripId) && me() == resource.data.createdBy;
+      }
+      // Convoy quick signals: send as yourself, nobody edits them.
+      match /signals/{signalId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId) && request.resource.data.from == me();
+      }
+
       match /settlements/{settlementId} {
         allow read: if isMember(tripId);
         // Payer says "I paid" (pending), or receiver says "I got it" (confirmed).

@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.tripsy.app.capture.AutoCaptureSettings
 import com.tripsy.app.data.AuthRepository
 import com.tripsy.app.data.LastSplitStore
+import com.tripsy.app.data.PlanRepository
 import com.tripsy.app.data.TripRepository
 import com.tripsy.app.data.UserRepository
 import com.tripsy.app.live.LiveShareSettings
@@ -32,6 +33,7 @@ class AppContainer(context: Context) {
     val users by lazy { UserRepository(db) }
     val auth by lazy { AuthRepository(FirebaseAuth.getInstance(), users) }
     val trips by lazy { TripRepository(db) }
+    val plans by lazy { PlanRepository(db) }
 
     val capture by lazy { AutoCaptureSettings(context.applicationContext) }
     val lastSplits by lazy { LastSplitStore(context.applicationContext) }
