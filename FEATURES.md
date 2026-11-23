@@ -62,20 +62,21 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Nudges and owe-meme reminders for people who owe money (needs push notifications → server)
 - Export to PDF
 
-## Live map & travel safety
-- Live map of everyone during the trip (opt-in per person, stops when the trip ends)
+## Live map & travel safety — ✅ first part shipped in v0.6
+- ✅ v0.6 Live map of the group (OpenStreetMap, free, no API key); sharing is opt-in per person and shows an ongoing "Sharing your location" notification with Stop
+- ✅ v0.6 Convoy alert: anyone 2 km+ from the rest of the group triggers an alert on everyone's phone that's sharing
+- ✅ v0.6 "Regroup here" pin with your distance to it
+- ✅ v0.6 Battery level and "last seen" for each person (red when battery ≤ 15%)
+- ✅ v0.6 SOS button: alert on every sharing phone (no push server: the sharing service listens), red pin, banner in the trip
 - Optional GPS to mark who's nearby/away in the split popup (a hint, never a rule)
-- Convoy mode for bikers: who's ahead/behind, alert when someone falls back more than 2 km
-- "Regroup here" pin with distance for everyone
 - Arrival alerts ("Neha reached the hotel ✅")
-- Battery status of group members
-- SOS button (location + alarm to everyone)
 - "Stopped too long" check (biker not moving for 15 min on a highway)
 - Crash detection (sudden stop → SOS countdown)
 - Check-in timer for solo treks
 - Offline breadcrumbs (trail saved without internet)
 - Emergency info card (blood group, emergency contact)
 - Low-power tracking mode (updates every few minutes)
+- SOS alerts to people who aren't sharing their location (needs push notifications → server)
 
 ## Group comms & trip planning
 - Push-to-talk walkie-talkie for the group

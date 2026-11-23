@@ -16,6 +16,7 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - **Smarter splitting:** "I'm away" leaves you out of new splits; the add screen offers "Everyone here" and "Same as last time"; **Later** on a payment prompt saves it to a "Needs splitting" list that stays out of balances until someone picks who it was for
 - **Fair play:** everyone confirms their own share ("✓ Mine" / "Not me", silence counts as yes after 6 hours), can add or remove themselves, and every edit or deletion is shown in the feed. Saving the same amount twice within 30 minutes asks "Already added?". The trip creator can lock the trip so the numbers can't change during settle-up.
 - **Money tools** (Insights tab): who should pay next, a per-person budget meter, spending by category and per person, and export to a spreadsheet (CSV)
+- **Live map & safety** (📍 in the trip's top bar): opt-in location sharing with a visible notification, everyone's pin with last seen and battery, a "Regroup here" pin, alerts when someone is 2 km+ from the group, and an 🆘 SOS button that alerts everyone who's sharing
 - **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Later** (swipe away to skip). Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
 
 ## One-time Firebase setup (free, ~10 minutes)
@@ -47,4 +48,5 @@ Without `google-services.json` the app still builds, and shows a setup screen at
 - `tripsy://` links aren't clickable in WhatsApp; friends use the QR or code. Real https invite links come with Firebase Hosting later.
 - Creating or joining a trip needs internet; adding expenses doesn't.
 - Some UPI apps limit amounts on payment links to personal UPI IDs. "Copy UPI ID" is the fallback.
+- SOS and convoy alerts reach people whose location sharing is on (their phone is already listening); others see the SOS banner when they open the trip. Map tiles © OpenStreetMap contributors.
 - Auto-add recognises common UPI app and bank SMS wording; unusual formats may be missed (add those manually). iPhone can't read notifications, so it's Android-only.
