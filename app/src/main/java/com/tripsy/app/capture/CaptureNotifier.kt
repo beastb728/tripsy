@@ -84,6 +84,23 @@ object CaptureNotifier {
     }
 
     @SuppressLint("MissingPermission")
+    fun showInfo(context: Context, title: String, text: String) {
+        val nm = NotificationManagerCompat.from(context)
+        if (!nm.areNotificationsEnabled()) return
+        ensureChannels(context)
+        nm.notify(
+            ids.incrementAndGet(),
+            NotificationCompat.Builder(context, CHANNEL_DONE)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setTimeoutAfter(8_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    @SuppressLint("MissingPermission")
     fun showAdded(context: Context, tripName: String, amountPaise: Long, people: Int, later: Boolean = false) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return

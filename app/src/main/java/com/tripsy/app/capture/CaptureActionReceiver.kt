@@ -34,6 +34,10 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 val c = context.applicationContext.container
                 val uid = c.auth.currentUid ?: return@launch
                 val trip = c.trips.getTrip(tripId) ?: return@launch
+                if (trip.locked) {
+                    CaptureNotifier.showInfo(context, "$tripName is locked 🔒", "Expenses are final, so this payment wasn't added.")
+                    return@launch
+                }
                 val people = trip.presentIds
                 c.trips.saveExpense(tripId, null, description, amount, uid, people, uid, needsSplit = later)
                 CaptureNotifier.showAdded(context, tripName, amount, people.size, later)
