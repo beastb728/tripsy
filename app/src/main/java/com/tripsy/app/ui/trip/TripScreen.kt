@@ -10,6 +10,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import com.tripsy.app.domain.CsvExport
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
@@ -92,11 +93,13 @@ fun TripScreen(
     uid: String,
     onBack: () -> Unit,
     onOpenMap: () -> Unit,
+    onOpenWrapped: () -> Unit,
     onAddExpense: (expenseId: String?) -> Unit,
 ) {
     val c = LocalContext.current.container
     val vm: TripViewModel = viewModel(key = "trip_$tripId", factory = viewModelFactory { initializer { TripViewModel(c, tripId, uid) } })
     val state by vm.state.collectAsStateWithLifecycle()
+    val social by vm.social.collectAsStateWithLifecycle()
     val planVm: PlanViewModel = viewModel(key = "plan_$tripId", factory = viewModelFactory { initializer { PlanViewModel(c, tripId, uid) } })
     val plan by planVm.state.collectAsStateWithLifecycle()
     var planDialog by remember { mutableStateOf<PlanDialog?>(null) }
@@ -219,6 +222,8 @@ fun TripScreen(
                 when (tab) {
                     0 -> feedItems(
                         state, trip, uid, vm,
+                        reactions = social.first,
+                        comments = social.second,
                         onSelect = { selected = it },
                         onEdit = { onAddExpense(it) },
                         onInvite = { showInvite = true },
@@ -228,6 +233,7 @@ fun TripScreen(
                     else -> insightsItems(
                         state, trip, uid,
                         onEditBudget = { editBudget = true },
+                        onWrapped = onOpenWrapped,
                         onExport = { shareCsv(context, trip, CsvExport.build(trip, state.expenses, state.settlements, state.balances)) },
                     )
                 }
@@ -240,7 +246,13 @@ fun TripScreen(
     if (showInvite && trip != null) InviteDialog(trip, onDismiss = { showInvite = false })
     if (trip != null) {
         selected?.let { e ->
-            ExpenseDetailsDialog(e, trip, uid, vm, onEdit = { onAddExpense(it) }, onDismiss = { selected = null })
+            ExpenseDetailsDialog(
+                e, trip, uid, vm,
+                reactions = social.first[e.id].orEmpty(),
+                comments = social.second[e.id].orEmpty(),
+                onEdit = { onAddExpense(it) },
+                onDismiss = { selected = null },
+            )
         }
         askedAbout?.let { t ->
             AlertDialog(
@@ -324,6 +336,8 @@ private fun LazyListScope.feedItems(
     trip: Trip,
     uid: String,
     vm: TripViewModel,
+    reactions: Map<String, Map<String, String>>,
+    comments: Map<String, List<com.tripsy.app.model.Comment>>,
     onSelect: (Expense) -> Unit,
     onEdit: (String) -> Unit,
     onInvite: () -> Unit,
@@ -425,6 +439,8 @@ private fun LazyListScope.feedItems(
                 onClick = { if (item.expense.needsSplit && !trip.locked) onEdit(item.expense.id) else onSelect(item.expense) },
                 onConfirm = { vm.confirmShare(item.expense) },
                 onNotMe = { vm.leaveSplit(item.expense) },
+                reactions = reactions[item.expense.id].orEmpty(),
+                commentCount = comments[item.expense.id]?.size ?: 0,
             )
             is FeedItem.Payback -> SettlementRow(item.settlement, trip, uid, vm)
         }
@@ -433,13 +449,26 @@ private fun LazyListScope.feedItems(
 }
 
 @Composable
-private fun ExpenseDetailsDialog(e: Expense, trip: Trip, uid: String, vm: TripViewModel, onEdit: (String) -> Unit, onDismiss: () -> Unit) {
+private fun ExpenseDetailsDialog(
+    e: Expense,
+    trip: Trip,
+    uid: String,
+    vm: TripViewModel,
+    reactions: Map<String, String>,
+    comments: List<com.tripsy.app.model.Comment>,
+    onEdit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val inSplit = uid in e.splitAmong
+    var draft by rememberSaveable(e.id) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(e.description.ifBlank { "Expense" }) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" +
                         if (e.needsSplit) ". Not split yet." else ", split between " +
@@ -453,6 +482,45 @@ private fun ExpenseDetailsDialog(e: Expense, trip: Trip, uid: String, vm: TripVi
                     }
                 }
                 if (trip.locked) Text("🔒 The trip is locked, so this can't change.", style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                // Reactions: one per person; tap yours again to remove it.
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val counts = com.tripsy.app.domain.Reactions.tally(reactions).toMap()
+                    com.tripsy.app.domain.Reactions.EMOJIS.forEach { emoji ->
+                        androidx.compose.material3.FilterChip(
+                            selected = reactions[uid] == emoji,
+                            onClick = { vm.react(e, emoji) },
+                            label = { Text(emoji + (counts[emoji]?.let { " $it" } ?: "")) },
+                        )
+                    }
+                }
+                comments.forEach { cm ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            "${if (cm.from == uid) "You" else firstName(trip.member(cm.from).name)}: ",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(cm.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        if (cm.from == uid) {
+                            Text(
+                                "✕",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clickable { vm.deleteComment(cm.id) }.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(300) },
+                    placeholder = { Text("Add a comment…") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (draft.isNotBlank()) TextButton(onClick = { vm.comment(e, draft); draft = "" }) { Text("Send") }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
@@ -479,6 +547,8 @@ private fun ExpenseRow(
     onClick: () -> Unit,
     onConfirm: () -> Unit,
     onNotMe: () -> Unit,
+    reactions: Map<String, String> = emptyMap(),
+    commentCount: Int = 0,
 ) {
     val money = LocalMoneyColors.current
     val payer = trip.member(e.paidBy)
@@ -511,6 +581,14 @@ private fun ExpenseRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (reactions.isNotEmpty() || commentCount > 0) {
+                Text(
+                    (com.tripsy.app.domain.Reactions.tally(reactions).joinToString("  ") { "${it.first} ${it.second}" } +
+                        if (commentCount > 0) (if (reactions.isNotEmpty()) "  ·  " else "") + "💬 $commentCount" else ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             if (possibleDuplicate) {
                 Text(
                     "⚠️ Same amount logged twice? Check and delete one.",

@@ -75,10 +75,14 @@ private fun AppNavHost(uid: String) {
                 uid = uid,
                 onBack = { nav.popBackStack() },
                 onOpenMap = { nav.navigate("trip/$tripId/map") },
+                onOpenWrapped = { nav.navigate("trip/$tripId/wrapped") },
                 onAddExpense = { expenseId ->
                     nav.navigate("trip/$tripId/expense" + (expenseId?.let { "?expenseId=$it" } ?: ""))
                 },
             )
+        }
+        composable("trip/{tripId}/wrapped", arguments = listOf(navArgument("tripId") { type = NavType.StringType })) { entry ->
+            com.tripsy.app.ui.wrapped.WrappedScreen(tripId = entry.arguments!!.getString("tripId")!!, uid = uid, onBack = { nav.popBackStack() })
         }
         composable("trip/{tripId}/map", arguments = listOf(navArgument("tripId") { type = NavType.StringType })) { entry ->
             MapScreen(tripId = entry.arguments!!.getString("tripId")!!, uid = uid, onBack = { nav.popBackStack() })

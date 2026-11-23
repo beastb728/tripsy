@@ -113,6 +113,24 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
         .catch { emit(TripUiState(loading = false, error = "You don't have access to this trip")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripUiState())
 
+    /** Reactions (expenseId → uid → emoji) and comments (expenseId → list). */
+    val social: StateFlow<Pair<Map<String, Map<String, String>>, Map<String, List<com.tripsy.app.model.Comment>>>> = combine(
+        c.social.observeReactions(tripId).onStart { emit(emptyMap()) }.catch { emit(emptyMap()) },
+        c.social.observeComments(tripId).onStart { emit(emptyMap()) }.catch { emit(emptyMap()) },
+    ) { r, cm -> r to cm }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap<String, Map<String, String>>() to emptyMap())
+
+    /** Tapping my current reaction again removes it. */
+    fun react(e: Expense, emoji: String) {
+        val mine = social.value.first[e.id]?.get(uid)
+        c.social.react(tripId, e.id, uid, if (mine == emoji) null else emoji)
+    }
+
+    fun comment(e: Expense, text: String) {
+        if (text.isNotBlank()) c.social.comment(tripId, e.id, uid, text)
+    }
+
+    fun deleteComment(id: String) = c.social.deleteComment(tripId, id)
+
     private val locked get() = state.value.trip?.locked == true
 
     private fun guarded(block: () -> Unit) {

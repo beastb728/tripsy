@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -54,8 +55,14 @@ fun LazyListScope.insightsItems(
     uid: String,
     onEditBudget: () -> Unit,
     onExport: () -> Unit,
+    onWrapped: () -> Unit,
 ) {
     val pad = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    item(key = "wrapped") {
+        androidx.compose.material3.Button(onClick = onWrapped, modifier = pad.fillMaxWidth().padding(top = 8.dp)) {
+            Text("🎁 See your Trip Wrapped")
+        }
+    }
     item(key = "budget") { Box(pad.padding(top = 8.dp)) { BudgetCard(state, trip, uid, onEdit = onEditBudget) } }
 
     item(key = "cat_title") { Box(pad) { SectionTitle("Where the money went") } }
@@ -86,6 +93,9 @@ fun LazyListScope.insightsItems(
             }
         }
     }
+
+    // Column, not Box: the switch row and "Preview now" stack instead of overlapping.
+    item(key = "recap") { Column(pad) { RecapSwitch() } }
 
     item(key = "export") {
         OutlinedButton(onClick = onExport, modifier = pad.fillMaxWidth().padding(top = 8.dp)) {
@@ -221,4 +231,33 @@ internal fun shareCsv(context: Context, trip: Trip, csv: String) {
         .putExtra(Intent.EXTRA_SUBJECT, "${trip.name}: Tripsy expenses")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(send, "Export ${trip.name}"))
+}
+
+
+/** Opt-in 9 PM summary on this phone. */
+@Composable
+private fun RecapSwitch() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(com.tripsy.app.recap.NightlyRecap.isOn(context)) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("🌙 Nightly recap", fontWeight = FontWeight.SemiBold)
+            Text(
+                "At 9 PM: what the group spent today, who paid most, chai count.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = {
+            on = it
+            com.tripsy.app.recap.NightlyRecap.setOn(context, it)
+            if (it && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        })
+    }
+    if (on) {
+        TextButton(onClick = { com.tripsy.app.recap.NightlyRecap.runNow(context) }) { Text("Preview now") }
+    }
 }
