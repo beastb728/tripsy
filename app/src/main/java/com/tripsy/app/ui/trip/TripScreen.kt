@@ -132,11 +132,12 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Feed") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Settle up") })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Insights") })
                 }
-                if (tab == 0) {
-                    FeedTab(state, trip, uid, vm, onEdit = { onAddExpense(it) }, onInvite = { showInvite = true })
-                } else {
-                    SettleTab(state, trip, uid, vm, snackbar)
+                when (tab) {
+                    0 -> FeedTab(state, trip, uid, vm, onEdit = { onAddExpense(it) }, onInvite = { showInvite = true })
+                    1 -> SettleTab(state, trip, uid, vm, snackbar)
+                    else -> InsightsTab(state, trip, uid, vm)
                 }
             }
         }
@@ -231,6 +232,17 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
     val unsplit = state.feed.count { it is FeedItem.Spend && it.expense.needsSplit }
     val toCheck = state.sharesToCheck.map { it.id }.toSet()
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        state.payNext?.takeIf { !trip.locked }?.let { next ->
+            item(key = "paynext") {
+                val who = if (next.uid == uid) "Your" else firstName(trip.member(next.uid).name) + "'s"
+                Text(
+                    "👀 $who turn to pay next: ${Money.format(next.behindPaise)} behind the group",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
         if (toCheck.isNotEmpty()) {
             item(key = "tocheck") {
                 Card(

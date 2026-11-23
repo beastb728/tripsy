@@ -3,8 +3,11 @@ package com.tripsy.app.ui.trip
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tripsy.app.AppContainer
+import com.tripsy.app.domain.Categories
+import com.tripsy.app.domain.Category
 import com.tripsy.app.domain.Duplicates
 import com.tripsy.app.domain.Ledger
+import com.tripsy.app.domain.PayNext
 import com.tripsy.app.domain.ShareCheck
 import com.tripsy.app.domain.Transfer
 import com.tripsy.app.model.Activity
@@ -56,6 +59,13 @@ data class TripUiState(
     val sharesToCheck: List<Expense> = emptyList(),
     /** Expenses that look like the same payment logged twice. */
     val possibleDuplicates: Set<String> = emptySet(),
+    /** Whoever is furthest behind: if they pay next, the group stays even. */
+    val payNext: PayNext.Suggestion? = null,
+    val categories: List<Pair<Category, Long>> = emptyList(),
+    /** Each person's own consumption (their shares), for the budget and stats. */
+    val spentBy: Map<String, Long> = emptyMap(),
+    val expenses: List<Expense> = emptyList(),
+    val settlements: List<Settlement> = emptyList(),
 )
 
 class TripViewModel(private val c: AppContainer, val tripId: String, val uid: String) : ViewModel() {
@@ -88,6 +98,11 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
             mySpend = Ledger.spentBy(uid, expenses),
             sharesToCheck = ShareCheck.pending(uid, expenses, now),
             possibleDuplicates = Duplicates.flagged(expenses),
+            payNext = PayNext.suggest(balances, trip.presentIds),
+            categories = Categories.breakdown(expenses),
+            spentBy = trip.memberIds.associateWith { Ledger.spentBy(it, expenses) },
+            expenses = expenses,
+            settlements = settlements,
         )
     }
         .catch { emit(TripUiState(loading = false, error = "You don't have access to this trip")) }
@@ -120,6 +135,8 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
     fun setAway(away: Boolean) = c.trips.setAway(tripId, uid, away)
 
     fun setLocked(lock: Boolean) = c.trips.setLocked(tripId, lock, uid)
+
+    fun setBudget(budgetPaise: Long?) = c.trips.setBudget(tripId, budgetPaise, uid)
 
     /** I paid someone (e.g. via UPI): pending until they confirm they got it. */
     fun markPaid(t: Transfer) = c.trips.recordSettlement(tripId, t.from, t.to, t.amountPaise, confirmed = false)
