@@ -38,15 +38,15 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Screenshot import (for iPhone users / missed notifications)
 - Voice entry ("300 at dhaba for me, Amit and Priya")
 
-## Trust & fair play (no more arguments)
-- Everyone confirms or rejects their own share (auto-accept after a few hours)
-- Anyone can add or remove themselves; every change shown in the feed (edit history)
+## Trust & fair play (no more arguments) — ✅ core shipped in v0.4
+- ✅ v0.4 Everyone confirms ("✓ Mine") or rejects ("Not me") their own share; silence = yes after 6 hours
+- ✅ v0.4 Anyone can add or remove themselves; edits, deletions, joins/leaves and locking show in the feed as history
+- ✅ v0.4 Duplicate catcher: warns before saving the same amount twice within 30 min, flags look-alikes in the feed
+- ✅ v0.4 Lock the trip (creator only): expenses frozen, repayments still work, auto-add switches off
 - "Get me one too 🙏" requests from friends who aren't there
-- Duplicate catcher ("Same expense? Merge?")
 - Dispute vote (group poll, majority wins)
-- Proof attachment (UPI receipt screenshot / bill photo)
-- Admin role (trip creator can fix mistakes)
-- Lock the trip (final numbers frozen once everyone agrees)
+- Proof attachment (UPI receipt screenshot / bill photo) — needs Firebase Storage, which requires the paid Blaze plan
+- Push alerts to other phones ("Rahul added ₹300, your share ₹100") — needs a server (Cloud Functions, Blaze plan); for now everything shows live in the app
 
 ## Money tools
 - "Who should pay next?" suggestion to keep balances even
