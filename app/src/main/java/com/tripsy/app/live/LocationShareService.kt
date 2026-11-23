@@ -52,6 +52,8 @@ class LocationShareService : Service() {
     private var tripId: String? = null
     private var uid: String? = null
     private val alertedSos = mutableMapOf<String, Long>()
+    private val seenSignals = mutableSetOf<String>()
+    private var signalJob: Job? = null
     private var strays = emptySet<String>()
 
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -120,6 +122,26 @@ class LocationShareService : Service() {
     /** Alerts for the rest of the group, raised locally on this phone. */
     private fun watchGroup(tripId: String, me: String, tripName: String) {
         watchJob?.cancel()
+        signalJob?.cancel()
+        // Convoy quick signals sent from now on ("⛽ Fuel stop", "✋ Wait for me"…).
+        signalJob = scope.launch {
+            combine(
+                container.trips.observeTrip(tripId).filterNotNull(),
+                container.plans.observeSignals(tripId, System.currentTimeMillis() - 60_000),
+            ) { trip, signals -> trip to signals }
+                .catch { }
+                .collect { (trip, signals) ->
+                    for (s in signals.sortedBy { it.createdAt }) {
+                        if (!seenSignals.add(s.id) || s.from == me) continue
+                        alert(
+                            id = SIGNAL_BASE + (s.id.hashCode() and 0xffff),
+                            title = "${firstName(trip.member(s.from).name)}: ${com.tripsy.app.domain.Signals.label(s.kind)}",
+                            text = "$tripName · tap to open the map",
+                            tripId = tripId,
+                        )
+                    }
+                }
+        }
         val trips = container.trips
         watchJob = scope.launch {
             combine(trips.observeTrip(tripId).filterNotNull(), trips.observeLocations(tripId)) { trip, locs -> trip to locs }
@@ -166,6 +188,7 @@ class LocationShareService : Service() {
         container.live.set(null)
         tripId = null
         watchJob?.cancel()
+        signalJob?.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -247,6 +270,7 @@ class LocationShareService : Service() {
         private const val ONGOING_ID = 4242
         private const val SOS_BASE = 500_000
         private const val STRAY_BASE = 600_000
+        private const val SIGNAL_BASE = 700_000
 
         private fun ensureChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)

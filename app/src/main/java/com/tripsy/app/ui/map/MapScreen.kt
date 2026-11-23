@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,19 +89,26 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import kotlin.math.abs
 
-data class MapUiState(val trip: Trip? = null, val locations: List<MemberLocation> = emptyList())
+data class MapUiState(
+    val trip: Trip? = null,
+    val locations: List<MemberLocation> = emptyList(),
+    val signals: List<com.tripsy.app.model.Signal> = emptyList(),
+)
 
 class MapViewModel(private val c: AppContainer, val tripId: String, val uid: String) : ViewModel() {
     val state: StateFlow<MapUiState> = combine(
         c.trips.observeTrip(tripId),
         c.trips.observeLocations(tripId).onStart { emit(emptyList()) }.catch { emit(emptyList()) },
-    ) { trip, locs -> MapUiState(trip, locs) }
+        // Signals from the last 30 minutes are still news.
+        c.plans.observeSignals(tripId, System.currentTimeMillis() - 30 * 60_000).onStart { emit(emptyList()) }.catch { emit(emptyList()) },
+    ) { trip, locs, signals -> MapUiState(trip, locs, signals) }
         .catch { emit(MapUiState()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapUiState())
 
     val sharingTripId = c.live.sharingTripId
 
     fun setSos(on: Boolean) = c.trips.setSos(tripId, uid, on)
+    fun sendSignal(kind: String) = c.plans.sendSignal(tripId, uid, kind)
     fun setMeetPoint(p: LatLng) = c.trips.setMeetPoint(tripId, p.lat, p.lng, uid)
     fun clearMeetPoint() = c.trips.clearMeetPoint(tripId, uid)
 }
@@ -250,6 +258,15 @@ fun MapScreen(tripId: String, uid: String, onBack: () -> Unit) {
                 onClearRegroup = vm::clearMeetPoint,
                 onSos = { confirmSos = true },
                 onImOk = { vm.setSos(false) },
+                signals = state.signals,
+                onSignal = { kind ->
+                    vm.sendSignal(kind)
+                    android.widget.Toast.makeText(
+                        context,
+                        "Sent \"${com.tripsy.app.domain.Signals.label(kind)}\"" + if (!sharingHere) ". Friends sharing their location get it." else "",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
         }
     }
@@ -291,6 +308,8 @@ private fun BottomPanel(
     onClearRegroup: () -> Unit,
     onSos: () -> Unit,
     onImOk: () -> Unit,
+    signals: List<com.tripsy.app.model.Signal>,
+    onSignal: (String) -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
@@ -320,6 +339,22 @@ private fun BottomPanel(
                     modifier = Modifier.weight(1f),
                 ) { Text("🆘 SOS") }
             }
+        }
+        // Convoy quick signals: one tap, everyone who's sharing gets an alert.
+        Row(
+            Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            com.tripsy.app.domain.Signals.KINDS.forEach { (kind, label) ->
+                androidx.compose.material3.AssistChip(onClick = { onSignal(kind) }, label = { Text(label) })
+            }
+        }
+        signals.take(3).forEach { s ->
+            Text(
+                "${com.tripsy.app.domain.Signals.label(s.kind)} · ${if (s.from == uid) "you" else firstName(trip.member(s.from).name)} · ${Geo.lastSeen(s.createdAt, now)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         trip.meetPoint?.let { mp ->
             Row(verticalAlignment = Alignment.CenterVertically) {

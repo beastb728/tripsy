@@ -97,6 +97,9 @@ fun TripScreen(
     val c = LocalContext.current.container
     val vm: TripViewModel = viewModel(key = "trip_$tripId", factory = viewModelFactory { initializer { TripViewModel(c, tripId, uid) } })
     val state by vm.state.collectAsStateWithLifecycle()
+    val planVm: PlanViewModel = viewModel(key = "plan_$tripId", factory = viewModelFactory { initializer { PlanViewModel(c, tripId, uid) } })
+    val plan by planVm.state.collectAsStateWithLifecycle()
+    var planDialog by remember { mutableStateOf<PlanDialog?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(0) }
     var showInvite by rememberSaveable { mutableStateOf(false) }
@@ -164,7 +167,8 @@ fun TripScreen(
             )
         },
         floatingActionButton = {
-            if (state.trip != null && state.trip?.locked != true) {
+            // Not on the Plan tab: it isn't about expenses, and it would cover the last items.
+            if (state.trip != null && state.trip?.locked != true && tab != 3) {
                 ExtendedFloatingActionButton(
                     onClick = { onAddExpense(null) },
                     icon = { Icon(Icons.Default.Add, null) },
@@ -182,7 +186,8 @@ fun TripScreen(
             // top bar, so each tab gets the whole screen on small phones.
             else -> LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = 96.dp),
+                // Room to scroll the last item clear of the floating button.
+                contentPadding = PaddingValues(bottom = 160.dp),
                 modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             ) {
                 if (state.sosNames.isNotEmpty()) {
@@ -206,7 +211,7 @@ fun TripScreen(
                 }
                 stickyHeader(key = "tabs") {
                     TabRow(selectedTabIndex = tab) {
-                        listOf("Feed", "Settle up", "Insights").forEachIndexed { i, label ->
+                        listOf("Feed", "Settle up", "Insights", "Plan").forEachIndexed { i, label ->
                             Tab(selected = tab == i, onClick = { switchTab(i) }, text = { Text(label) })
                         }
                     }
@@ -219,6 +224,7 @@ fun TripScreen(
                         onInvite = { showInvite = true },
                     )
                     1 -> settleItems(state, trip, uid, vm, onPayUpi = ::payWithUpi, onCopyUpi = ::copyUpi)
+                    3 -> planItems(plan, trip, uid, planVm, onOpen = { planDialog = it })
                     else -> insightsItems(
                         state, trip, uid,
                         onEditBudget = { editBudget = true },
@@ -229,6 +235,7 @@ fun TripScreen(
         }
     }
 
+    PlanDialogs(planDialog, planVm, onDismiss = { planDialog = null })
     val trip = state.trip
     if (showInvite && trip != null) InviteDialog(trip, onDismiss = { showInvite = false })
     if (trip != null) {
