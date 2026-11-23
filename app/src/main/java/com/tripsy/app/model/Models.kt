@@ -140,3 +140,6 @@ data class Booking(
 
 /** Convoy quick signal: "⛽ Fuel stop", "✋ Wait for me"… */
 data class Signal(val id: String, val from: String, val kind: String, val createdAt: Long)
+
+/** A comment on an expense ("₹900 on Maggi??"). */
+data class Comment(val id: String, val expenseId: String, val from: String, val text: String, val createdAt: Long)

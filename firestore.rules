@@ -113,6 +113,26 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])));
         allow delete: if isMember(tripId) && me() == resource.data.createdBy;
       }
+      // Reactions: one per person per expense (doc id expenseId_uid); only your own.
+      match /reactions/{reactionId} {
+        allow read: if isMember(tripId);
+        allow create, update: if isMember(tripId)
+          && request.resource.data.from == me()
+          && reactionId == request.resource.data.expenseId + '_' + me()
+          && request.resource.data.emoji is string
+          && request.resource.data.emoji.size() <= 8;
+        allow delete: if isMember(tripId) && resource.data.from == me();
+      }
+      // Comments: post as yourself, delete only your own.
+      match /comments/{commentId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId)
+          && request.resource.data.from == me()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 300;
+        allow delete: if isMember(tripId) && resource.data.from == me();
+      }
       // Convoy quick signals: send as yourself, nobody edits them.
       match /signals/{signalId} {
         allow read: if isMember(tripId);
