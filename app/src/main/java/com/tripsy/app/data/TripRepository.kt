@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.JoinCode
+import com.tripsy.app.domain.Money
 import com.tripsy.app.model.Activity
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Member
@@ -17,7 +18,7 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Firestore layout:
- *   trips/{tripId}                      name, createdBy, joinCode, locked, memberIds[], members{uid: {name, photoUrl, upiId, away}}
+ *   trips/{tripId}                      name, createdBy, joinCode, locked, budgetPaise, memberIds[], members{uid: {name, photoUrl, upiId, away}}
  *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], needsSplit, confirmedBy[], createdBy, createdAt
  *   trips/{tripId}/settlements/{id}     from, to, amountPaise, confirmed, createdAt
  *   trips/{tripId}/activity/{id}        actor, text, createdAt  (append-only history)
@@ -200,6 +201,17 @@ class TripRepository(private val db: FirebaseFirestore) {
             }
         }
 
+    // ---- Budget ----
+
+    /** Per-person budget for the trip; null removes it. Logged so everyone sees who changed it. */
+    fun setBudget(tripId: String, budgetPaise: Long?, actor: String) {
+        trips.document(tripId).update("budgetPaise", budgetPaise)
+        logActivity(
+            tripId, actor,
+            if (budgetPaise == null) "removed the trip budget" else "set the budget to ${Money.format(budgetPaise)} per person",
+        )
+    }
+
     // ---- Lock ----
 
     /** Trip creator only (enforced by the security rules). */
@@ -265,6 +277,7 @@ private fun DocumentSnapshot.toTrip(): Trip? {
         members = members,
         createdAt = millis("createdAt"),
         locked = getBoolean("locked") ?: false,
+        budgetPaise = getLong("budgetPaise")?.takeIf { it > 0 },
     )
 }
 

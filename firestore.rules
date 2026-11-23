@@ -42,10 +42,14 @@ service cloud.firestore {
           && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([me()].toSet())
           && membersChanged().hasOnly([me()]))
         ||
-        // Members: rename the trip, or update their own profile entry (UPI ID, away).
+        // Members: rename the trip, set the per-person budget, or update their own profile
+        // entry (UPI ID, away).
         (me() in resource.data.memberIds
-          && changed().hasOnly(['name', 'members'])
-          && membersChanged().hasOnly([me()]))
+          && changed().hasOnly(['name', 'members', 'budgetPaise'])
+          && membersChanged().hasOnly([me()])
+          && (!('budgetPaise' in request.resource.data)
+            || request.resource.data.budgetPaise == null
+            || (request.resource.data.budgetPaise is int && request.resource.data.budgetPaise > 0)))
         ||
         // Only the trip creator can lock or unlock it.
         (me() == resource.data.createdBy

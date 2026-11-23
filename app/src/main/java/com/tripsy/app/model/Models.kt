@@ -20,6 +20,8 @@ data class Trip(
     val createdAt: Long,
     /** Locked by the trip creator once everyone agrees: no more expense changes, settle-up still works. */
     val locked: Boolean = false,
+    /** Per-person budget anyone in the trip can set; null = no budget. */
+    val budgetPaise: Long? = null,
 ) {
     /** Members in join order, with a fallback for anyone whose profile entry is missing. */
     val orderedMembers: List<Member>
