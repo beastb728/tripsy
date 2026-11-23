@@ -18,6 +18,8 @@ data class Trip(
     val memberIds: List<String>,
     val members: Map<String, Member>,
     val createdAt: Long,
+    /** Locked by the trip creator once everyone agrees: no more expense changes, settle-up still works. */
+    val locked: Boolean = false,
 ) {
     /** Members in join order, with a fallback for anyone whose profile entry is missing. */
     val orderedMembers: List<Member>
@@ -41,6 +43,17 @@ data class Expense(
     val createdAt: Long,
     /** Saved with "Split later": kept out of balances until someone picks who it was for. */
     val needsSplit: Boolean = false,
+    /** People who tapped "Yes, that's mine" on their share. */
+    val confirmedBy: List<String> = emptyList(),
+)
+
+/** A line in the trip's history: edits, deletions, people joining or leaving a split, locking. */
+data class Activity(
+    val id: String,
+    val actor: String,
+    /** Reads after the actor's name: "left the split for Sharma Dhaba (₹300)". */
+    val text: String,
+    val createdAt: Long,
 )
 
 /** A repayment between two people. Only counts toward balances once the receiver confirms it. */
