@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tripsy.app.container
+import com.tripsy.app.ui.map.MapScreen
 import com.tripsy.app.ui.signin.SignInScreen
 import com.tripsy.app.ui.trip.AddExpenseScreen
 import com.tripsy.app.ui.trip.TripScreen
@@ -55,6 +56,14 @@ private fun AppNavHost(uid: String) {
         nav.navigate("trip/${p.tripId}") { popUpTo("trips") }
         nav.navigate("trip/${p.tripId}/expense?amount=${p.amountPaise}&desc=${Uri.encode(p.description)}")
     }
+    val openMap by container.pendingOpenMap.collectAsStateWithLifecycle()
+    // Tapping an SOS / location alert → that trip's map.
+    LaunchedEffect(openMap) {
+        val tripId = openMap ?: return@LaunchedEffect
+        container.pendingOpenMap.value = null
+        nav.navigate("trip/$tripId") { popUpTo("trips") }
+        nav.navigate("trip/$tripId/map")
+    }
     NavHost(navController = nav, startDestination = "trips") {
         composable("trips") {
             TripsScreen(uid = uid, onOpenTrip = { nav.navigate("trip/$it") })
@@ -65,10 +74,14 @@ private fun AppNavHost(uid: String) {
                 tripId = tripId,
                 uid = uid,
                 onBack = { nav.popBackStack() },
+                onOpenMap = { nav.navigate("trip/$tripId/map") },
                 onAddExpense = { expenseId ->
                     nav.navigate("trip/$tripId/expense" + (expenseId?.let { "?expenseId=$it" } ?: ""))
                 },
             )
+        }
+        composable("trip/{tripId}/map", arguments = listOf(navArgument("tripId") { type = NavType.StringType })) { entry ->
+            MapScreen(tripId = entry.arguments!!.getString("tripId")!!, uid = uid, onBack = { nav.popBackStack() })
         }
         composable(
             "trip/{tripId}/expense?expenseId={expenseId}&amount={amount}&desc={desc}",

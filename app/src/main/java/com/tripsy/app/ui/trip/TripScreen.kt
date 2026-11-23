@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,7 +87,13 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (expenseId: String?) -> Unit) {
+fun TripScreen(
+    tripId: String,
+    uid: String,
+    onBack: () -> Unit,
+    onOpenMap: () -> Unit,
+    onAddExpense: (expenseId: String?) -> Unit,
+) {
     val c = LocalContext.current.container
     val vm: TripViewModel = viewModel(key = "trip_$tripId", factory = viewModelFactory { initializer { TripViewModel(c, tripId, uid) } })
     val state by vm.state.collectAsStateWithLifecycle()
@@ -134,6 +141,9 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     // A locked trip takes no new expenses, so stop offering payments to it.
     val locked = state.trip?.locked == true
+    LaunchedEffect(state.trip?.id) {
+        state.trip?.let { com.tripsy.app.live.LocationShareService.resumeIfNeeded(context, it) }
+    }
     LaunchedEffect(locked) {
         if (locked && c.capture.activeTrip.value?.id == tripId) c.capture.disable()
     }
@@ -147,6 +157,7 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
                 },
                 actions = {
                     if (state.trip != null) {
+                        IconButton(onClick = onOpenMap) { Icon(Icons.Default.LocationOn, "Live map") }
                         IconButton(onClick = { showInvite = true }) { Icon(Icons.Default.Share, "Invite friends") }
                     }
                 },
@@ -174,6 +185,20 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             ) {
+                if (state.sosNames.isNotEmpty()) {
+                    item(key = "sos") {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFB91C1C), contentColor = androidx.compose.ui.graphics.Color.White),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clickable(onClick = onOpenMap),
+                        ) {
+                            Text(
+                                "🆘 ${state.sosNames.joinToString()} pressed SOS. Tap to see where.",
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                }
                 item(key = "summary") { SummaryCard(state) }
                 if (!trip.locked) item(key = "capture") { AutoCaptureCard(trip) }
                 item(key = "away") {

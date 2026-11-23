@@ -14,6 +14,7 @@ import com.tripsy.app.model.Activity
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Settlement
 import com.tripsy.app.model.Trip
+import com.tripsy.app.ui.components.firstName
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,8 @@ data class TripUiState(
     val spentBy: Map<String, Long> = emptyMap(),
     val expenses: List<Expense> = emptyList(),
     val settlements: List<Settlement> = emptyList(),
+    /** First names of anyone (other than me) with SOS on. */
+    val sosNames: List<String> = emptyList(),
 )
 
 class TripViewModel(private val c: AppContainer, val tripId: String, val uid: String) : ViewModel() {
@@ -78,7 +81,8 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
         c.trips.observeSettlements(tripId),
         // History is a nice-to-have: if it can't load, the rest of the trip still works.
         c.trips.observeActivity(tripId).onStart { emit(emptyList()) }.catch { emit(emptyList()) },
-    ) { trip, expenses, settlements, activity ->
+        c.trips.observeLocations(tripId).onStart { emit(emptyList()) }.catch { emit(emptyList()) },
+    ) { trip, expenses, settlements, activity, locations ->
         if (trip == null) return@combine TripUiState(loading = false, error = "Trip not found")
         val balances = Ledger.balances(trip.memberIds, expenses, settlements)
         val now = System.currentTimeMillis()
@@ -103,6 +107,7 @@ class TripViewModel(private val c: AppContainer, val tripId: String, val uid: St
             spentBy = trip.memberIds.associateWith { Ledger.spentBy(it, expenses) },
             expenses = expenses,
             settlements = settlements,
+            sosNames = locations.filter { it.sos && it.uid != uid }.map { firstName(trip.member(it.uid).name) },
         )
     }
         .catch { emit(TripUiState(loading = false, error = "You don't have access to this trip")) }
