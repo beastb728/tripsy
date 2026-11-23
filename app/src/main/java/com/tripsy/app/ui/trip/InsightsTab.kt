@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,13 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.tripsy.app.domain.CsvExport
 import com.tripsy.app.domain.Money
 import com.tripsy.app.model.Trip
 import com.tripsy.app.ui.components.Avatar
@@ -51,55 +48,49 @@ import com.tripsy.app.ui.components.firstName
 import com.tripsy.app.ui.theme.LocalMoneyColors
 import java.io.File
 
-@Composable
-fun InsightsTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewModel) {
-    val context = LocalContext.current
-    var editBudget by remember { mutableStateOf(false) }
+fun LazyListScope.insightsItems(
+    state: TripUiState,
+    trip: Trip,
+    uid: String,
+    onEditBudget: () -> Unit,
+    onExport: () -> Unit,
+) {
+    val pad = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    item(key = "budget") { Box(pad.padding(top = 8.dp)) { BudgetCard(state, trip, uid, onEdit = onEditBudget) } }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "budget") { BudgetCard(state, trip, uid, onEdit = { editBudget = true }) }
-
-        item(key = "cat_title") { SectionTitle("Where the money went") }
-        if (state.categories.isEmpty()) {
-            item { Text("Nothing spent yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        val maxCat = state.categories.maxOfOrNull { it.second } ?: 1L
-        items(state.categories, key = { "cat_" + it.first.name }) { (cat, paise) ->
+    item(key = "cat_title") { Box(pad) { SectionTitle("Where the money went") } }
+    if (state.categories.isEmpty()) {
+        item(key = "cat_none") { Text("Nothing spent yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = pad) }
+    }
+    val maxCat = state.categories.maxOfOrNull { it.second } ?: 1L
+    items(state.categories, key = { "cat_" + it.first.name }) { (cat, paise) ->
+        Box(pad) {
             BarRow(label = "${cat.emoji} ${cat.label}", amountPaise = paise, fraction = paise.toFloat() / maxCat, total = state.totalPaise)
-        }
-
-        item(key = "people_title") { SectionTitle("Spent per person (their share)") }
-        val maxPerson = state.spentBy.values.maxOrNull()?.takeIf { it > 0 } ?: 1L
-        items(trip.orderedMembers, key = { "p_" + it.uid }) { m ->
-            val spent = state.spentBy[m.uid] ?: 0L
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(m, size = 28.dp)
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
-                    BarRow(
-                        label = if (m.uid == uid) "You" else firstName(m.name),
-                        amountPaise = spent,
-                        fraction = spent.toFloat() / maxPerson,
-                        total = null,
-                    )
-                }
-            }
-        }
-
-        item(key = "export") {
-            OutlinedButton(
-                onClick = { shareCsv(context, trip, CsvExport.build(trip, state.expenses, state.settlements, state.balances)) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("📤 Export trip as spreadsheet (CSV)") }
         }
     }
 
-    if (editBudget) {
-        BudgetDialog(
-            current = trip.budgetPaise,
-            onDismiss = { editBudget = false },
-            onSave = { vm.setBudget(it); editBudget = false },
-        )
+    item(key = "people_title") { Box(pad) { SectionTitle("Spent per person (their share)") } }
+    val maxPerson = state.spentBy.values.maxOrNull()?.takeIf { it > 0 } ?: 1L
+    items(trip.orderedMembers, key = { "p_" + it.uid }) { m ->
+        val spent = state.spentBy[m.uid] ?: 0L
+        Row(pad, verticalAlignment = Alignment.CenterVertically) {
+            Avatar(m, size = 28.dp)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                BarRow(
+                    label = if (m.uid == uid) "You" else firstName(m.name),
+                    amountPaise = spent,
+                    fraction = spent.toFloat() / maxPerson,
+                    total = null,
+                )
+            }
+        }
+    }
+
+    item(key = "export") {
+        OutlinedButton(onClick = onExport, modifier = pad.fillMaxWidth().padding(top = 8.dp)) {
+            Text("📤 Export trip as spreadsheet (CSV)")
+        }
     }
 }
 
@@ -185,7 +176,7 @@ private fun BudgetCard(state: TripUiState, trip: Trip, uid: String, onEdit: () -
 }
 
 @Composable
-private fun BudgetDialog(current: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
+internal fun BudgetDialog(current: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
     var text by remember { mutableStateOf(current?.let { Money.toDecimalString(it).removeSuffix(".00") }.orEmpty()) }
     val parsed = Money.parseToPaise(text)
     val focus = remember { FocusRequester() }
@@ -219,7 +210,7 @@ private fun BudgetDialog(current: Long?, onDismiss: () -> Unit, onSave: (Long?) 
     )
 }
 
-private fun shareCsv(context: Context, trip: Trip, csv: String) {
+internal fun shareCsv(context: Context, trip: Trip, csv: String) {
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
     val safeName = trip.name.replace(Regex("""[^A-Za-z0-9 _-]"""), "").trim().ifEmpty { "trip" }
     val file = File(dir, "$safeName.csv").apply { writeText(csv) }

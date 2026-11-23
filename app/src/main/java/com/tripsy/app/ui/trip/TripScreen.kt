@@ -10,6 +10,10 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import com.tripsy.app.domain.CsvExport
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,7 +84,7 @@ import com.tripsy.app.ui.components.firstName
 import com.tripsy.app.ui.theme.LocalMoneyColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (expenseId: String?) -> Unit) {
     val c = LocalContext.current.container
@@ -89,6 +93,44 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(0) }
     var showInvite by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Expense?>(null) }
+    var editBudget by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    // Switching tabs keeps the tab bar where it is if the header has already scrolled away.
+    fun switchTab(i: Int) {
+        tab = i
+        if (listState.firstVisibleItemIndex > 3) scope.launch { listState.scrollToItem(3) }
+    }
+
+    // UPI: after returning from GPay/PhonePe we can't reliably read whether it succeeded, so we ask.
+    var askedAbout by remember { mutableStateOf<Transfer?>(null) }
+    var launched by remember { mutableStateOf<Transfer?>(null) }
+    val upiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        askedAbout = launched
+        launched = null
+    }
+    fun payWithUpi(t: Transfer) {
+        val trip = state.trip ?: return
+        val payee = trip.member(t.to)
+        val upi = payee.upiId ?: return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Upi.payUri(upi, payee.name, t.amountPaise, trip.name)))
+        try {
+            launched = t
+            upiLauncher.launch(Intent.createChooser(intent, "Pay with"))
+        } catch (e: ActivityNotFoundException) {
+            launched = null
+            scope.launch { snackbar.showSnackbar("No UPI app found on this phone") }
+        }
+    }
+    fun copyUpi(t: Transfer) {
+        state.trip?.member(t.to)?.upiId?.let {
+            copyToClipboard(context, it)
+            scope.launch { snackbar.showSnackbar("UPI ID copied") }
+        }
+    }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     // A locked trip takes no new expenses, so stop offering payments to it.
     val locked = state.trip?.locked == true
@@ -125,25 +167,66 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
         when {
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { CircularProgressIndicator() }
             trip == null -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { Text(state.error ?: "Trip not found") }
-            else -> Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                SummaryCard(state)
-                if (!trip.locked) AutoCaptureCard(trip)
-                if (trip.locked) LockedBanner() else AwayRow(away = trip.member(uid).away, onChange = vm::setAway)
-                TabRow(selectedTabIndex = tab) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Feed") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Settle up") })
-                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Insights") })
+            // One scrolling list: the summary and switches scroll away, the tabs stick under the
+            // top bar, so each tab gets the whole screen on small phones.
+            else -> LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = 96.dp),
+                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            ) {
+                item(key = "summary") { SummaryCard(state) }
+                if (!trip.locked) item(key = "capture") { AutoCaptureCard(trip) }
+                item(key = "away") {
+                    if (trip.locked) LockedBanner() else AwayRow(away = trip.member(uid).away, onChange = vm::setAway)
+                }
+                stickyHeader(key = "tabs") {
+                    TabRow(selectedTabIndex = tab) {
+                        listOf("Feed", "Settle up", "Insights").forEachIndexed { i, label ->
+                            Tab(selected = tab == i, onClick = { switchTab(i) }, text = { Text(label) })
+                        }
+                    }
                 }
                 when (tab) {
-                    0 -> FeedTab(state, trip, uid, vm, onEdit = { onAddExpense(it) }, onInvite = { showInvite = true })
-                    1 -> SettleTab(state, trip, uid, vm, snackbar)
-                    else -> InsightsTab(state, trip, uid, vm)
+                    0 -> feedItems(
+                        state, trip, uid, vm,
+                        onSelect = { selected = it },
+                        onEdit = { onAddExpense(it) },
+                        onInvite = { showInvite = true },
+                    )
+                    1 -> settleItems(state, trip, uid, vm, onPayUpi = ::payWithUpi, onCopyUpi = ::copyUpi)
+                    else -> insightsItems(
+                        state, trip, uid,
+                        onEditBudget = { editBudget = true },
+                        onExport = { shareCsv(context, trip, CsvExport.build(trip, state.expenses, state.settlements, state.balances)) },
+                    )
                 }
             }
         }
     }
 
-    if (showInvite) state.trip?.let { InviteDialog(it, onDismiss = { showInvite = false }) }
+    val trip = state.trip
+    if (showInvite && trip != null) InviteDialog(trip, onDismiss = { showInvite = false })
+    if (trip != null) {
+        selected?.let { e ->
+            ExpenseDetailsDialog(e, trip, uid, vm, onEdit = { onAddExpense(it) }, onDismiss = { selected = null })
+        }
+        askedAbout?.let { t ->
+            AlertDialog(
+                onDismissRequest = { askedAbout = null },
+                title = { Text("Did the payment go through?") },
+                text = { Text("${Money.format(t.amountPaise)} to ${firstName(trip.member(t.to).name)}") },
+                confirmButton = { TextButton(onClick = { vm.markPaid(t); askedAbout = null }) { Text("Yes, mark paid") } },
+                dismissButton = { TextButton(onClick = { askedAbout = null }) { Text("No") } },
+            )
+        }
+        if (editBudget) {
+            BudgetDialog(
+                current = trip.budgetPaise,
+                onDismiss = { editBudget = false },
+                onSave = { vm.setBudget(it); editBudget = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -204,26 +287,33 @@ private fun AwayRow(away: Boolean, onChange: (Boolean) -> Unit) {
 
 // ---------------- Feed ----------------
 
-@Composable
-private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewModel, onEdit: (String) -> Unit, onInvite: () -> Unit) {
-    var selected by remember { mutableStateOf<Expense?>(null) }
-
+private fun LazyListScope.feedItems(
+    state: TripUiState,
+    trip: Trip,
+    uid: String,
+    vm: TripViewModel,
+    onSelect: (Expense) -> Unit,
+    onEdit: (String) -> Unit,
+    onInvite: () -> Unit,
+) {
     if (state.feed.isEmpty()) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        ) {
-            Text("🧾", style = MaterialTheme.typography.displayMedium)
-            Text("Nothing logged yet", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Paid for something? Add it right away so nobody has to remember later.",
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (trip.memberIds.size == 1) {
-                Spacer(Modifier.padding(4.dp))
-                OutlinedButton(onClick = onInvite) { Text("Invite your friends first") }
+        item(key = "empty") {
+            Column(
+                Modifier.fillMaxWidth().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("🧾", style = MaterialTheme.typography.displayMedium)
+                Text("Nothing logged yet", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Paid for something? Add it right away so nobody has to remember later.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (trip.memberIds.size == 1) {
+                    Spacer(Modifier.padding(4.dp))
+                    OutlinedButton(onClick = onInvite) { Text("Invite your friends first") }
+                }
             }
         }
         return
@@ -231,113 +321,120 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
 
     val unsplit = state.feed.count { it is FeedItem.Spend && it.expense.needsSplit }
     val toCheck = state.sharesToCheck.map { it.id }.toSet()
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-        state.payNext?.takeIf { !trip.locked }?.let { next ->
-            item(key = "paynext") {
-                val who = if (next.uid == uid) "Your" else firstName(trip.member(next.uid).name) + "'s"
-                Text(
-                    "👀 $who turn to pay next: ${Money.format(next.behindPaise)} behind the group",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
+    state.payNext?.takeIf { !trip.locked }?.let { next ->
+        item(key = "paynext") {
+            val who = if (next.uid == uid) "Your" else firstName(trip.member(next.uid).name) + "'s"
+            Text(
+                "👀 $who turn to pay next: ${Money.format(next.behindPaise)} behind the group",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
-        if (toCheck.isNotEmpty()) {
-            item(key = "tocheck") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "🧾 ${toCheck.size} ${if (toCheck.size == 1) "share" else "shares"} to check",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                "Wasn't there? Tap \"Not me\" now. Silence counts as yes after 6 hours.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        TextButton(onClick = vm::confirmAll) { Text("Yes to all") }
-                    }
-                }
-            }
-        }
-        if (unsplit > 0) {
-            item(key = "unsplit") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
+    }
+    if (toCheck.isNotEmpty()) {
+        item(key = "tocheck") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "⏳ $unsplit ${if (unsplit == 1) "payment needs" else "payments need"} splitting",
+                            "🧾 ${toCheck.size} ${if (toCheck.size == 1) "share" else "shares"} to check",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "They don't count toward anyone's balance yet. Tap one to pick who it was for.",
+                            "Wasn't there? Tap \"Not me\" now. Silence counts as yes after 6 hours.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    TextButton(onClick = vm::confirmAll) { Text("Yes to all") }
                 }
             }
         }
-        items(state.feed, key = { it.id }) { item ->
-            when (item) {
-                is FeedItem.Spend -> ExpenseRow(
-                    item.expense, trip, uid,
-                    toCheck = item.expense.id in toCheck,
-                    possibleDuplicate = item.expense.id in state.possibleDuplicates,
-                    onClick = { if (item.expense.needsSplit && !trip.locked) onEdit(item.expense.id) else selected = item.expense },
-                    onConfirm = { vm.confirmShare(item.expense) },
-                    onNotMe = { vm.leaveSplit(item.expense) },
-                )
-                is FeedItem.Payback -> SettlementRow(item.settlement, trip, uid, vm)
-                is FeedItem.Log -> LogRow(item.activity, trip, uid)
-            }
-            HorizontalDivider(Modifier.padding(start = 72.dp))
-        }
     }
-
-    selected?.let { e ->
-        val inSplit = uid in e.splitAmong
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text(e.description.ifBlank { "Expense" }) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (unsplit > 0) {
+        item(key = "unsplit") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
                     Text(
-                        "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" +
-                            if (e.needsSplit) ". Not split yet." else ", split between " +
-                                e.splitAmong.joinToString { firstName(trip.member(it).name) } + ".",
+                        "⏳ $unsplit ${if (unsplit == 1) "payment needs" else "payments need"} splitting",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    if (!trip.locked && !e.needsSplit) {
-                        if (inSplit && e.paidBy != uid) {
-                            OutlinedButton(onClick = { selected = null; vm.leaveSplit(e) }) { Text("Remove me: I wasn't part of this") }
-                        } else if (!inSplit) {
-                            OutlinedButton(onClick = { selected = null; vm.joinSplit(e) }) { Text("Add me: I was part of this") }
-                        }
-                    }
-                    if (trip.locked) Text("🔒 The trip is locked, so this can't change.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "They don't count toward anyone's balance yet. Tap one to pick who it was for.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-            },
-            confirmButton = {
-                if (trip.locked) TextButton(onClick = { selected = null }) { Text("Close") }
-                else TextButton(onClick = { selected = null; onEdit(e.id) }) { Text("Edit") }
-            },
-            dismissButton = {
-                if (!trip.locked) {
-                    TextButton(onClick = { selected = null; vm.deleteExpense(e) }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-        )
+            }
+        }
     }
+    // Runs of history lines fold into one row so they don't push the expenses off screen.
+    val rows = mutableListOf<Any>()
+    for (item in state.feed) {
+        val last = rows.lastOrNull()
+        if (item is FeedItem.Log && last is LogGroup) last.logs += item.activity
+        else if (item is FeedItem.Log) rows += LogGroup(mutableListOf(item.activity))
+        else rows += item
+    }
+    items(rows, key = { if (it is LogGroup) "logs_" + it.logs.first().id else (it as FeedItem).id }) { item ->
+        when (item) {
+            is LogGroup -> LogGroupRow(item.logs, trip, uid)
+            is FeedItem.Spend -> ExpenseRow(
+                item.expense, trip, uid,
+                toCheck = item.expense.id in toCheck,
+                possibleDuplicate = item.expense.id in state.possibleDuplicates,
+                onClick = { if (item.expense.needsSplit && !trip.locked) onEdit(item.expense.id) else onSelect(item.expense) },
+                onConfirm = { vm.confirmShare(item.expense) },
+                onNotMe = { vm.leaveSplit(item.expense) },
+            )
+            is FeedItem.Payback -> SettlementRow(item.settlement, trip, uid, vm)
+        }
+        HorizontalDivider(Modifier.padding(start = 72.dp))
+    }
+}
+
+@Composable
+private fun ExpenseDetailsDialog(e: Expense, trip: Trip, uid: String, vm: TripViewModel, onEdit: (String) -> Unit, onDismiss: () -> Unit) {
+    val inSplit = uid in e.splitAmong
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(e.description.ifBlank { "Expense" }) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" +
+                        if (e.needsSplit) ". Not split yet." else ", split between " +
+                            e.splitAmong.joinToString { firstName(trip.member(it).name) } + ".",
+                )
+                if (!trip.locked && !e.needsSplit) {
+                    if (inSplit && e.paidBy != uid) {
+                        OutlinedButton(onClick = { onDismiss(); vm.leaveSplit(e) }) { Text("Remove me: I wasn't part of this") }
+                    } else if (!inSplit) {
+                        OutlinedButton(onClick = { onDismiss(); vm.joinSplit(e) }) { Text("Add me: I was part of this") }
+                    }
+                }
+                if (trip.locked) Text("🔒 The trip is locked, so this can't change.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            if (trip.locked) TextButton(onClick = onDismiss) { Text("Close") }
+            else TextButton(onClick = { onDismiss(); onEdit(e.id) }) { Text("Edit") }
+        },
+        dismissButton = {
+            if (!trip.locked) {
+                TextButton(onClick = { onDismiss(); vm.deleteExpense(e) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -419,6 +516,23 @@ private fun ExpenseRow(
     }
 }
 
+private class LogGroup(val logs: MutableList<Activity>)
+
+/** One or more history lines in a row; more than one folds into "+N more changes". */
+@Composable
+private fun LogGroupRow(logs: List<Activity>, trip: Trip, uid: String) {
+    var expanded by rememberSaveable(logs.first().id) { mutableStateOf(false) }
+    Column {
+        LogRow(logs.first(), trip, uid)
+        if (logs.size > 1) {
+            if (expanded) logs.drop(1).forEach { LogRow(it, trip, uid) }
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(start = 60.dp)) {
+                Text(if (expanded) "Show less" else "+${logs.size - 1} more ${if (logs.size == 2) "change" else "changes"}")
+            }
+        }
+    }
+}
+
 /** A history line, e.g. "📝 Karan left the split for Sharma Dhaba (₹300) · 2 min ago". */
 @Composable
 private fun LogRow(a: Activity, trip: Trip, uid: String) {
@@ -459,95 +573,73 @@ private fun SettlementRow(s: Settlement, trip: Trip, uid: String, vm: TripViewMo
 
 // ---------------- Settle up ----------------
 
-@Composable
-private fun SettleTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewModel, snackbar: SnackbarHostState) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val money = LocalMoneyColors.current
-    // After returning from GPay/PhonePe we can't reliably read whether it succeeded, so we ask.
-    var askedAbout by remember { mutableStateOf<Transfer?>(null) }
-    var launched by remember { mutableStateOf<Transfer?>(null) }
-    val upiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        askedAbout = launched
-        launched = null
+private fun LazyListScope.settleItems(
+    state: TripUiState,
+    trip: Trip,
+    uid: String,
+    vm: TripViewModel,
+    onPayUpi: (Transfer) -> Unit,
+    onCopyUpi: (Transfer) -> Unit,
+) {
+    val pad = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    item(key = "settle_title") {
+        Text(
+            "Suggested payments",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        )
     }
-
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Suggested payments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-        if (state.transfers.isEmpty()) {
-            item {
-                Text(
-                    "Everyone's even. Nothing to settle 🎉",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    if (state.transfers.isEmpty()) {
+        item(key = "settle_none") {
+            Text("Everyone's even. Nothing to settle 🎉", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = pad)
         }
-        items(state.transfers, key = { "${it.from}|${it.to}" }) { t ->
+    }
+    items(state.transfers, key = { "${it.from}|${it.to}" }) { t ->
+        Box(pad) {
             TransferCard(
                 t = t,
                 trip = trip,
                 uid = uid,
                 pending = "${t.from}|${t.to}" in state.pendingPairs,
-                onPayUpi = {
-                    val payee = trip.member(t.to)
-                    val upi = payee.upiId ?: return@TransferCard
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Upi.payUri(upi, payee.name, t.amountPaise, trip.name)))
-                    try {
-                        launched = t
-                        upiLauncher.launch(Intent.createChooser(intent, "Pay with"))
-                    } catch (e: ActivityNotFoundException) {
-                        launched = null
-                        scope.launch { snackbar.showSnackbar("No UPI app found on this phone") }
-                    }
-                },
-                onCopyUpi = {
-                    trip.member(t.to).upiId?.let {
-                        copyToClipboard(context, it)
-                        scope.launch { snackbar.showSnackbar("UPI ID copied") }
-                    }
-                },
+                onPayUpi = { onPayUpi(t) },
+                onCopyUpi = { onCopyUpi(t) },
                 onMarkPaid = { vm.markPaid(t) },
                 onMarkReceived = { vm.markReceived(t) },
             )
         }
-
-        item {
-            Spacer(Modifier.padding(4.dp))
-            Text("Balances", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-        items(trip.orderedMembers, key = { "bal_" + it.uid }) { m ->
-            val b = state.balances[m.uid] ?: 0
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(m, size = 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(if (m.uid == uid) "You" else m.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        b > 0 -> "gets ${Money.format(b)}"
-                        b < 0 -> "owes ${Money.format(-b)}"
-                        else -> "settled"
-                    },
-                    color = when {
-                        b > 0 -> money.positive
-                        b < 0 -> money.negative
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        item(key = "lock") { LockCard(trip, uid, state.sharesToCheck.size, onLock = vm::setLocked) }
     }
-
-    askedAbout?.let { t ->
-        AlertDialog(
-            onDismissRequest = { askedAbout = null },
-            title = { Text("Did the payment go through?") },
-            text = { Text("${Money.format(t.amountPaise)} to ${firstName(trip.member(t.to).name)}") },
-            confirmButton = { TextButton(onClick = { vm.markPaid(t); askedAbout = null }) { Text("Yes, mark paid") } },
-            dismissButton = { TextButton(onClick = { askedAbout = null }) { Text("No") } },
+    item(key = "balances_title") {
+        Text(
+            "Balances",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
         )
     }
+    items(trip.orderedMembers, key = { "bal_" + it.uid }) { m ->
+        val money = LocalMoneyColors.current
+        val b = state.balances[m.uid] ?: 0
+        Row(pad, verticalAlignment = Alignment.CenterVertically) {
+            Avatar(m, size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(if (m.uid == uid) "You" else m.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when {
+                    b > 0 -> "gets ${Money.format(b)}"
+                    b < 0 -> "owes ${Money.format(-b)}"
+                    else -> "settled"
+                },
+                color = when {
+                    b > 0 -> money.positive
+                    b < 0 -> money.negative
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+    item(key = "lock") { Box(pad) { LockCard(trip, uid, state.sharesToCheck.size, onLock = vm::setLocked) } }
 }
 
 /**
