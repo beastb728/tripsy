@@ -22,6 +22,8 @@ data class Trip(
     val locked: Boolean = false,
     /** Per-person budget anyone in the trip can set; null = no budget. */
     val budgetPaise: Long? = null,
+    /** "Regroup here" pin anyone can drop on the map. */
+    val meetPoint: MeetPoint? = null,
 ) {
     /** Members in join order, with a fallback for anyone whose profile entry is missing. */
     val orderedMembers: List<Member>
@@ -76,3 +78,18 @@ data class UserProfile(
 ) {
     fun asMember() = Member(uid, name, photoUrl, upiId)
 }
+
+data class MeetPoint(val lat: Double, val lng: Double, val setBy: String)
+
+/** One person's live location, shared only while they have "Share my location" on. */
+data class MemberLocation(
+    val uid: String,
+    val lat: Double,
+    val lng: Double,
+    val accuracyMeters: Float?,
+    val battery: Int?,
+    val updatedAt: Long,
+    val sharing: Boolean,
+    val sos: Boolean,
+    val sosAt: Long,
+)

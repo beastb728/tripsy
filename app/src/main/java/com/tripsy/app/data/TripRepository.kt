@@ -4,12 +4,15 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.JoinCode
 import com.tripsy.app.domain.Money
 import com.tripsy.app.model.Activity
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Member
+import com.tripsy.app.model.MeetPoint
+import com.tripsy.app.model.MemberLocation
 import com.tripsy.app.model.Settlement
 import com.tripsy.app.model.Trip
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +25,7 @@ import kotlinx.coroutines.tasks.await
  *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], needsSplit, confirmedBy[], createdBy, createdAt
  *   trips/{tripId}/settlements/{id}     from, to, amountPaise, confirmed, createdAt
  *   trips/{tripId}/activity/{id}        actor, text, createdAt  (append-only history)
+ *   trips/{tripId}/locations/{uid}      lat, lng, accuracy, battery, sharing, sos, sosAt, updatedAt (own doc only)
  *   joinCodes/{CODE}                    tripId
  */
 class TripRepository(private val db: FirebaseFirestore) {
@@ -212,6 +216,64 @@ class TripRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    // ---- Live map ----
+
+    private fun locations(tripId: String) = trips.document(tripId).collection("locations")
+
+    fun observeLocations(tripId: String): Flow<List<MemberLocation>> =
+        locations(tripId).snapshots().map { snap ->
+            snap.documents.mapNotNull { d ->
+                MemberLocation(
+                    uid = d.id,
+                    lat = d.getDouble("lat") ?: return@mapNotNull null,
+                    lng = d.getDouble("lng") ?: return@mapNotNull null,
+                    accuracyMeters = d.getDouble("accuracy")?.toFloat(),
+                    battery = d.getLong("battery")?.toInt(),
+                    updatedAt = d.millis("updatedAt"),
+                    sharing = d.getBoolean("sharing") ?: false,
+                    sos = d.getBoolean("sos") ?: false,
+                    sosAt = d.millis("sosAt"),
+                )
+            }
+        }
+
+    fun updateMyLocation(tripId: String, uid: String, lat: Double, lng: Double, accuracy: Float?, battery: Int?) {
+        locations(tripId).document(uid).set(
+            mapOf(
+                "lat" to lat,
+                "lng" to lng,
+                "accuracy" to accuracy?.toDouble(),
+                "battery" to battery,
+                "sharing" to true,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+            SetOptions.merge(),
+        )
+    }
+
+    /** Stops showing you as live. Your last spot stays (greyed out) so friends know where you were. */
+    fun stopSharing(tripId: String, uid: String) {
+        locations(tripId).document(uid).set(mapOf("sharing" to false), SetOptions.merge())
+    }
+
+    fun setSos(tripId: String, uid: String, on: Boolean) {
+        locations(tripId).document(uid).set(
+            mapOf("sos" to on, "sosAt" to FieldValue.serverTimestamp()),
+            SetOptions.merge(),
+        )
+        logActivity(tripId, uid, if (on) "pressed SOS 🆘" else "is OK now ✅")
+    }
+
+    fun setMeetPoint(tripId: String, lat: Double, lng: Double, actor: String) {
+        trips.document(tripId).update("meetPoint", mapOf("lat" to lat, "lng" to lng, "setBy" to actor))
+        logActivity(tripId, actor, "dropped a regroup pin 📍")
+    }
+
+    fun clearMeetPoint(tripId: String, actor: String) {
+        trips.document(tripId).update("meetPoint", null)
+        logActivity(tripId, actor, "removed the regroup pin")
+    }
+
     // ---- Lock ----
 
     /** Trip creator only (enforced by the security rules). */
@@ -278,6 +340,11 @@ private fun DocumentSnapshot.toTrip(): Trip? {
         createdAt = millis("createdAt"),
         locked = getBoolean("locked") ?: false,
         budgetPaise = getLong("budgetPaise")?.takeIf { it > 0 },
+        meetPoint = (get("meetPoint") as? Map<*, *>)?.let { m ->
+            val lat = (m["lat"] as? Number)?.toDouble()
+            val lng = (m["lng"] as? Number)?.toDouble()
+            if (lat == null || lng == null) null else MeetPoint(lat, lng, m["setBy"] as? String ?: "")
+        },
     )
 }
 

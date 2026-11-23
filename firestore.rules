@@ -45,7 +45,7 @@ service cloud.firestore {
         // Members: rename the trip, set the per-person budget, or update their own profile
         // entry (UPI ID, away).
         (me() in resource.data.memberIds
-          && changed().hasOnly(['name', 'members', 'budgetPaise'])
+          && changed().hasOnly(['name', 'members', 'budgetPaise', 'meetPoint'])
           && membersChanged().hasOnly([me()])
           && (!('budgetPaise' in request.resource.data)
             || request.resource.data.budgetPaise == null
@@ -80,6 +80,12 @@ service cloud.firestore {
           && request.resource.data.actor == me()
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 300;
+      }
+
+      // Live map: everyone in the trip can see locations; you can only write your own.
+      match /locations/{uid} {
+        allow read: if isMember(tripId);
+        allow write: if isMember(tripId) && uid == me();
       }
 
       match /settlements/{settlementId} {
