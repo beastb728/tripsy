@@ -4,7 +4,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.JoinCode
+import com.tripsy.app.model.Activity
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Member
 import com.tripsy.app.model.Settlement
@@ -15,9 +17,10 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Firestore layout:
- *   trips/{tripId}                      name, createdBy, joinCode, memberIds[], members{uid: {name, photoUrl, upiId}}
- *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], createdBy, createdAt
+ *   trips/{tripId}                      name, createdBy, joinCode, locked, memberIds[], members{uid: {name, photoUrl, upiId, away}}
+ *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], needsSplit, confirmedBy[], createdBy, createdAt
  *   trips/{tripId}/settlements/{id}     from, to, amountPaise, confirmed, createdAt
+ *   trips/{tripId}/activity/{id}        actor, text, createdAt  (append-only history)
  *   joinCodes/{CODE}                    tripId
  */
 class TripRepository(private val db: FirebaseFirestore) {
@@ -25,6 +28,7 @@ class TripRepository(private val db: FirebaseFirestore) {
     private val trips get() = db.collection("trips")
     private fun expenses(tripId: String) = trips.document(tripId).collection("expenses")
     private fun settlements(tripId: String) = trips.document(tripId).collection("settlements")
+    private fun activity(tripId: String) = trips.document(tripId).collection("activity")
 
     // ---- Reading ----
 
@@ -131,14 +135,77 @@ class TripRepository(private val db: FirebaseFirestore) {
         if (expenseId == null) {
             data["createdBy"] = createdBy
             data["createdAt"] = FieldValue.serverTimestamp()
+            data["confirmedBy"] = emptyList<String>()
             expenses(tripId).document().set(data)
         } else {
+            // An edit changes what people agreed to, so everyone checks their share again.
+            data["confirmedBy"] = listOf(createdBy)
             expenses(tripId).document(expenseId).update(data)
         }
     }
 
-    fun deleteExpense(tripId: String, expenseId: String) {
-        expenses(tripId).document(expenseId).delete()
+    /** [actor] is who deleted it; the deletion stays visible in the trip history. */
+    fun deleteExpense(tripId: String, expense: Expense, actor: String) {
+        expenses(tripId).document(expense.id).delete()
+        logActivity(tripId, actor, "deleted ${ExpenseDiff.label(expense)}")
+    }
+
+    // ---- Share check-ins ----
+
+    /** "Yes, that's mine." */
+    fun confirmShare(tripId: String, expenseId: String, uid: String) {
+        expenses(tripId).document(expenseId).update("confirmedBy", FieldValue.arrayUnion(uid))
+    }
+
+    /** "I was there too": add yourself to someone else's split. */
+    fun joinSplit(tripId: String, expense: Expense, uid: String) {
+        expenses(tripId).document(expense.id).update(
+            mapOf(
+                "splitAmong" to FieldValue.arrayUnion(uid),
+                "confirmedBy" to FieldValue.arrayUnion(uid),
+            ),
+        )
+        logActivity(tripId, uid, "joined the split for ${ExpenseDiff.label(expense)}")
+    }
+
+    /** "Not me": take yourself out of a split. Not allowed if you'd be the last one in it. */
+    fun leaveSplit(tripId: String, expense: Expense, uid: String) {
+        require(expense.splitAmong.any { it != uid }) { "You're the only one in this split. Delete it instead." }
+        expenses(tripId).document(expense.id).update(
+            mapOf(
+                "splitAmong" to FieldValue.arrayRemove(uid),
+                "confirmedBy" to FieldValue.arrayRemove(uid),
+            ),
+        )
+        logActivity(tripId, uid, "left the split for ${ExpenseDiff.label(expense)}")
+    }
+
+    // ---- History ----
+
+    fun logActivity(tripId: String, actor: String, text: String) {
+        activity(tripId).document().set(
+            mapOf("actor" to actor, "text" to text, "createdAt" to FieldValue.serverTimestamp()),
+        ).addOnFailureListener { android.util.Log.w("Tripsy", "Couldn't write trip history", it) }
+    }
+
+    fun observeActivity(tripId: String): Flow<List<Activity>> =
+        activity(tripId).snapshots().map { snap ->
+            snap.documents.mapNotNull { d ->
+                Activity(
+                    id = d.id,
+                    actor = d.getString("actor") ?: return@mapNotNull null,
+                    text = d.getString("text") ?: return@mapNotNull null,
+                    createdAt = d.millis("createdAt"),
+                )
+            }
+        }
+
+    // ---- Lock ----
+
+    /** Trip creator only (enforced by the security rules). */
+    fun setLocked(tripId: String, locked: Boolean, actor: String) {
+        trips.document(tripId).update("locked", locked)
+        logActivity(tripId, actor, if (locked) "locked the trip 🔒 Expenses are final." else "unlocked the trip 🔓")
     }
 
     // ---- Settlements ----
@@ -197,6 +264,7 @@ private fun DocumentSnapshot.toTrip(): Trip? {
         memberIds = stringList("memberIds"),
         members = members,
         createdAt = millis("createdAt"),
+        locked = getBoolean("locked") ?: false,
     )
 }
 
@@ -213,6 +281,7 @@ private fun DocumentSnapshot.toExpense(): Expense? {
         createdBy = getString("createdBy").orEmpty(),
         createdAt = millis("createdAt"),
         needsSplit = getBoolean("needsSplit") ?: false,
+        confirmedBy = stringList("confirmedBy"),
     )
 }
 

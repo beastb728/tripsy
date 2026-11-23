@@ -8,6 +8,8 @@ service cloud.firestore {
     function me() { return request.auth.uid; }
     function trip(tripId) { return get(/databases/$(db)/documents/trips/$(tripId)).data; }
     function isMember(tripId) { return signedIn() && me() in trip(tripId).memberIds; }
+    // Locked trips: expenses are final (settle-up still works).
+    function unlocked(tripId) { return trip(tripId).get('locked', false) == false; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function membersChanged() {
       return request.resource.data.members.diff(resource.data.members).affectedKeys();
@@ -40,25 +42,40 @@ service cloud.firestore {
           && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([me()].toSet())
           && membersChanged().hasOnly([me()]))
         ||
-        // Members: rename the trip, or update their own profile entry (e.g. UPI ID).
+        // Members: rename the trip, or update their own profile entry (UPI ID, away).
         (me() in resource.data.memberIds
           && changed().hasOnly(['name', 'members'])
           && membersChanged().hasOnly([me()]))
+        ||
+        // Only the trip creator can lock or unlock it.
+        (me() == resource.data.createdBy
+          && changed().hasOnly(['locked'])
+          && request.resource.data.locked is bool)
       );
 
       match /expenses/{expenseId} {
         allow read: if isMember(tripId);
-        allow create: if isMember(tripId)
+        allow create: if isMember(tripId) && unlocked(tripId)
           && request.resource.data.createdBy == me()
           && request.resource.data.amountPaise is int
           && request.resource.data.amountPaise > 0
           && request.resource.data.splitAmong.size() > 0;
-        // Any member can fix or remove an expense; changes show up live in everyone's feed.
-        allow update: if isMember(tripId)
+        // Any member can fix or remove an expense; every change is written to the trip history.
+        allow update: if isMember(tripId) && unlocked(tripId)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.amountPaise > 0
           && request.resource.data.splitAmong.size() > 0;
-        allow delete: if isMember(tripId);
+        allow delete: if isMember(tripId) && unlocked(tripId);
+      }
+
+      // Append-only history: anyone in the trip can add a line about their own action;
+      // nobody can edit or delete it.
+      match /activity/{activityId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId)
+          && request.resource.data.actor == me()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 300;
       }
 
       match /settlements/{settlementId} {
