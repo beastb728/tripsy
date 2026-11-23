@@ -77,6 +77,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
+    // Live map: location from Play services, OpenStreetMap tiles (free, no API key)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+
     // Profile photos
     implementation("io.coil-kt:coil-compose:2.6.0")
 

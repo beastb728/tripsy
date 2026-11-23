@@ -4,6 +4,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "Add ₹300 to Goa Trip?" prompts (asked for when auto-add is switched on) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Live map: only while "Share my location" is on, shown as an ongoing notification.
+         No background-location permission: sharing always starts from the app. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Lets the app find UPI apps (GPay, PhonePe, Paytm…) to open pay links -->
     <queries>
@@ -50,6 +57,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".live.LocationShareService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <receiver
             android:name=".capture.CaptureActionReceiver"

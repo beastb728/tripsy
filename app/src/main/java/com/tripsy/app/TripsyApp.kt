@@ -10,6 +10,7 @@ import com.tripsy.app.data.AuthRepository
 import com.tripsy.app.data.LastSplitStore
 import com.tripsy.app.data.TripRepository
 import com.tripsy.app.data.UserRepository
+import com.tripsy.app.live.LiveShareSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class TripsyApp : Application() {
@@ -34,12 +35,16 @@ class AppContainer(context: Context) {
 
     val capture by lazy { AutoCaptureSettings(context.applicationContext) }
     val lastSplits by lazy { LastSplitStore(context.applicationContext) }
+    val live by lazy { LiveShareSettings(context.applicationContext) }
 
     /** Set when the app is opened from an invite link; consumed once the user is signed in. */
     val pendingJoinCode = MutableStateFlow<String?>(null)
 
     /** Set when "Pick people" is tapped on a payment prompt; opens a pre-filled add-expense screen. */
     val pendingCapturedExpense = MutableStateFlow<CapturedExpense?>(null)
+
+    /** Set when an SOS or location alert is tapped; opens that trip's map. */
+    val pendingOpenMap = MutableStateFlow<String?>(null)
 }
 
 data class CapturedExpense(val tripId: String, val amountPaise: Long, val description: String)
