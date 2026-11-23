@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import com.tripsy.app.model.Activity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,6 +89,12 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(0) }
     var showInvite by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    // A locked trip takes no new expenses, so stop offering payments to it.
+    val locked = state.trip?.locked == true
+    LaunchedEffect(locked) {
+        if (locked && c.capture.activeTrip.value?.id == tripId) c.capture.disable()
+    }
 
     Scaffold(
         topBar = {
@@ -102,7 +111,7 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
             )
         },
         floatingActionButton = {
-            if (state.trip != null) {
+            if (state.trip != null && state.trip?.locked != true) {
                 ExtendedFloatingActionButton(
                     onClick = { onAddExpense(null) },
                     icon = { Icon(Icons.Default.Add, null) },
@@ -118,8 +127,8 @@ fun TripScreen(tripId: String, uid: String, onBack: () -> Unit, onAddExpense: (e
             trip == null -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { Text(state.error ?: "Trip not found") }
             else -> Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 SummaryCard(state)
-                AutoCaptureCard(trip)
-                AwayRow(away = trip.member(uid).away, onChange = vm::setAway)
+                if (!trip.locked) AutoCaptureCard(trip)
+                if (trip.locked) LockedBanner() else AwayRow(away = trip.member(uid).away, onChange = vm::setAway)
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Feed") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Settle up") })
@@ -166,6 +175,16 @@ private fun SummaryCard(state: TripUiState) {
     }
 }
 
+@Composable
+private fun LockedBanner() {
+    Text(
+        "🔒 Trip locked: expenses are final. Settle up below.",
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
 /** "I'm away": stepped out of the group for a while, so new splits leave you out by default. */
 @Composable
 private fun AwayRow(away: Boolean, onChange: (Boolean) -> Unit) {
@@ -210,7 +229,31 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
     }
 
     val unsplit = state.feed.count { it is FeedItem.Spend && it.expense.needsSplit }
+    val toCheck = state.sharesToCheck.map { it.id }.toSet()
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (toCheck.isNotEmpty()) {
+            item(key = "tocheck") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "🧾 ${toCheck.size} ${if (toCheck.size == 1) "share" else "shares"} to check",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "Wasn't there? Tap \"Not me\" now. Silence counts as yes after 6 hours.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        TextButton(onClick = vm::confirmAll) { Text("Yes to all") }
+                    }
+                }
+            }
+        }
         if (unsplit > 0) {
             item(key = "unsplit") {
                 Card(
@@ -235,28 +278,50 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
             when (item) {
                 is FeedItem.Spend -> ExpenseRow(
                     item.expense, trip, uid,
-                    onClick = { if (item.expense.needsSplit) onEdit(item.expense.id) else selected = item.expense },
+                    toCheck = item.expense.id in toCheck,
+                    possibleDuplicate = item.expense.id in state.possibleDuplicates,
+                    onClick = { if (item.expense.needsSplit && !trip.locked) onEdit(item.expense.id) else selected = item.expense },
+                    onConfirm = { vm.confirmShare(item.expense) },
+                    onNotMe = { vm.leaveSplit(item.expense) },
                 )
                 is FeedItem.Payback -> SettlementRow(item.settlement, trip, uid, vm)
+                is FeedItem.Log -> LogRow(item.activity, trip, uid)
             }
             HorizontalDivider(Modifier.padding(start = 72.dp))
         }
     }
 
     selected?.let { e ->
+        val inSplit = uid in e.splitAmong
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(e.description.ifBlank { "Expense" }) },
             text = {
-                Text(
-                    "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}, split between " +
-                        e.splitAmong.joinToString { firstName(trip.member(it).name) } + ".",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" +
+                            if (e.needsSplit) ". Not split yet." else ", split between " +
+                                e.splitAmong.joinToString { firstName(trip.member(it).name) } + ".",
+                    )
+                    if (!trip.locked && !e.needsSplit) {
+                        if (inSplit && e.paidBy != uid) {
+                            OutlinedButton(onClick = { selected = null; vm.leaveSplit(e) }) { Text("Remove me: I wasn't part of this") }
+                        } else if (!inSplit) {
+                            OutlinedButton(onClick = { selected = null; vm.joinSplit(e) }) { Text("Add me: I was part of this") }
+                        }
+                    }
+                    if (trip.locked) Text("🔒 The trip is locked, so this can't change.", style = MaterialTheme.typography.bodySmall)
+                }
             },
-            confirmButton = { TextButton(onClick = { selected = null; onEdit(e.id) }) { Text("Edit") } },
+            confirmButton = {
+                if (trip.locked) TextButton(onClick = { selected = null }) { Text("Close") }
+                else TextButton(onClick = { selected = null; onEdit(e.id) }) { Text("Edit") }
+            },
             dismissButton = {
-                TextButton(onClick = { selected = null; vm.deleteExpense(e.id) }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                if (!trip.locked) {
+                    TextButton(onClick = { selected = null; vm.deleteExpense(e) }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
         )
@@ -264,7 +329,16 @@ private fun FeedTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewMod
 }
 
 @Composable
-private fun ExpenseRow(e: Expense, trip: Trip, uid: String, onClick: () -> Unit) {
+private fun ExpenseRow(
+    e: Expense,
+    trip: Trip,
+    uid: String,
+    toCheck: Boolean,
+    possibleDuplicate: Boolean,
+    onClick: () -> Unit,
+    onConfirm: () -> Unit,
+    onNotMe: () -> Unit,
+) {
     val money = LocalMoneyColors.current
     val payer = trip.member(e.paidBy)
     val myShare = Ledger.splitShares(e.amountPaise, e.splitAmong)[uid] ?: 0
@@ -296,6 +370,19 @@ private fun ExpenseRow(e: Expense, trip: Trip, uid: String, onClick: () -> Unit)
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (possibleDuplicate) {
+                Text(
+                    "⚠️ Same amount logged twice? Check and delete one.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (toCheck && !trip.locked) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    FilledTonalButton(onClick = onConfirm, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("✓ Mine") }
+                    OutlinedButton(onClick = onNotMe, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Not me") }
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         // What this expense means for *me*
@@ -318,6 +405,17 @@ private fun ExpenseRow(e: Expense, trip: Trip, uid: String, onClick: () -> Unit)
             }
         }
     }
+}
+
+/** A history line, e.g. "📝 Karan left the split for Sharma Dhaba (₹300) · 2 min ago". */
+@Composable
+private fun LogRow(a: Activity, trip: Trip, uid: String) {
+    Text(
+        "📝 ${if (a.actor == uid) "You" else firstName(trip.member(a.actor).name)} ${a.text} · ${relativeTime(a.createdAt)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 72.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+    )
 }
 
 @Composable
@@ -426,6 +524,7 @@ private fun SettleTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewM
                 )
             }
         }
+        item(key = "lock") { LockCard(trip, uid, state.sharesToCheck.size, onLock = vm::setLocked) }
     }
 
     askedAbout?.let { t ->
@@ -435,6 +534,54 @@ private fun SettleTab(state: TripUiState, trip: Trip, uid: String, vm: TripViewM
             text = { Text("${Money.format(t.amountPaise)} to ${firstName(trip.member(t.to).name)}") },
             confirmButton = { TextButton(onClick = { vm.markPaid(t); askedAbout = null }) { Text("Yes, mark paid") } },
             dismissButton = { TextButton(onClick = { askedAbout = null }) { Text("No") } },
+        )
+    }
+}
+
+/**
+ * Once the trip is over and everyone agrees, the creator locks it: no more expense changes, so the
+ * settle-up numbers can't shift while people are paying each other.
+ */
+@Composable
+private fun LockCard(trip: Trip, uid: String, myUnchecked: Int, onLock: (Boolean) -> Unit) {
+    val isAdmin = trip.createdBy == uid
+    var confirm by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (trip.locked) "🔒 Trip locked" else "🔒 Lock the trip",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                when {
+                    trip.locked -> "Expenses are final. Repayments still work."
+                    isAdmin -> "When the trip's over and everyone agrees, lock it so the numbers can't change while people pay each other."
+                    else -> "${firstName(trip.member(trip.createdBy).name)} (who created the trip) can lock it once everyone agrees."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (isAdmin) {
+                if (trip.locked) {
+                    OutlinedButton(onClick = { onLock(false) }) { Text("Unlock") }
+                } else {
+                    Button(onClick = { confirm = true }) { Text("Lock trip") }
+                }
+            }
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Lock ${trip.name}?") },
+            text = {
+                Text(
+                    "Nobody will be able to add, edit or delete expenses. Everyone will see that you locked it, and you can unlock it later." +
+                        if (myUnchecked > 0) "\n\nYou still have $myUnchecked ${if (myUnchecked == 1) "share" else "shares"} to check." else "",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirm = false; onLock(true) }) { Text("Lock") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }
 }

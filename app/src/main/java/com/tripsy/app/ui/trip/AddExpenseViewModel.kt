@@ -6,7 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tripsy.app.AppContainer
+import com.tripsy.app.domain.Duplicates
+import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.Money
+import com.tripsy.app.model.Expense
+import com.tripsy.app.ui.components.firstName
 import com.tripsy.app.model.Trip
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +46,14 @@ class AddExpenseViewModel(
 
     val amountPaise: Long? get() = Money.parseToPaise(amountText)
 
+    /** The expense being edited, as it was before this edit (for the history log). */
+    private var existing: Expense? = null
+
+    /** Other expenses in the trip, for the duplicate check. */
+    private val expenses: StateFlow<List<Expense>> = c.trips.observeExpenses(tripId)
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** Who you split with last time in this trip (remembered on this phone). */
     var lastSplit by mutableStateOf<Set<String>?>(null)
         private set
@@ -53,7 +65,8 @@ class AddExpenseViewModel(
     init {
         viewModelScope.launch {
             val t = trip.filterNotNull().first()
-            val existing = expenseId?.let { runCatching { c.trips.getExpense(tripId, it) }.getOrNull() }
+            existing = expenseId?.let { runCatching { c.trips.getExpense(tripId, it) }.getOrNull() }
+            val existing = existing
             lastSplit = c.lastSplits.get(tripId)?.filter { it in t.memberIds }?.toSet()?.takeIf { it.isNotEmpty() }
             if (existing != null) {
                 amountText = Money.toDecimalString(existing.amountPaise).removeSuffix(".00")
@@ -108,21 +121,45 @@ class AddExpenseViewModel(
         splitAmong = emptySet()
     }
 
-    /** Returns true when saved. */
-    fun save(): Boolean {
+    /** An existing expense that looks like the one being added; the screen asks before saving. */
+    var duplicateOf by mutableStateOf<Expense?>(null)
+        private set
+
+    /** Returns true when saved. With [force], skips the duplicate check ("Add anyway"). */
+    fun save(force: Boolean = false): Boolean {
         val amount = amountPaise
+        val t = trip.value
         when {
+            t?.locked == true -> { error = "This trip is locked, so expenses can't change."; return false }
             amount == null || amount <= 0 -> { error = "Enter an amount"; return false }
             splitAmong.isEmpty() -> { error = "Pick who to split with"; return false }
         }
+        if (expenseId == null && !force) {
+            Duplicates.likelyDuplicateOf(amount!!, System.currentTimeMillis(), expenses.value)?.let {
+                duplicateOf = it
+                return false
+            }
+        }
+        duplicateOf = null
         // Keep split order stable (join order) so it reads nicely everywhere.
-        val ordered = trip.value?.memberIds?.filter { it in splitAmong } ?: splitAmong.toList()
+        val ordered = t?.memberIds?.filter { it in splitAmong } ?: splitAmong.toList()
         c.trips.saveExpense(tripId, expenseId, description, amount!!, paidBy, ordered, uid)
+        existing?.let { old ->
+            // Real first names, since everyone in the trip reads the history.
+            ExpenseDiff.describe(old, amount, paidBy, ordered, description) { id -> firstName(t?.member(id)?.name ?: "Friend") }
+                ?.let { c.trips.logActivity(tripId, uid, it) }
+        }
         c.lastSplits.set(tripId, ordered)
         return true
     }
 
-    fun delete() {
-        expenseId?.let { c.trips.deleteExpense(tripId, it) }
+    fun dismissDuplicate() {
+        duplicateOf = null
+    }
+
+    fun delete(): Boolean {
+        if (trip.value?.locked == true) { error = "This trip is locked, so expenses can't change."; return false }
+        existing?.let { c.trips.deleteExpense(tripId, it, uid) }
+        return true
     }
 }

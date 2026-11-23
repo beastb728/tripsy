@@ -3,15 +3,20 @@ package com.tripsy.app.ui.trip
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tripsy.app.AppContainer
+import com.tripsy.app.domain.Duplicates
 import com.tripsy.app.domain.Ledger
+import com.tripsy.app.domain.ShareCheck
 import com.tripsy.app.domain.Transfer
+import com.tripsy.app.model.Activity
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Settlement
 import com.tripsy.app.model.Trip
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
 sealed interface FeedItem {
@@ -27,6 +32,12 @@ sealed interface FeedItem {
         override val id get() = "s_" + settlement.id
         override val time get() = settlement.createdAt
     }
+
+    /** History line: edits, deletions, joining/leaving a split, locking. */
+    data class Log(val activity: Activity) : FeedItem {
+        override val id get() = "a_" + activity.id
+        override val time get() = activity.createdAt
+    }
 }
 
 data class TripUiState(
@@ -41,36 +52,74 @@ data class TripUiState(
     val totalPaise: Long = 0,
     val myBalance: Long = 0,
     val mySpend: Long = 0,
+    /** My shares that are waiting for "Yes" or "Not me". */
+    val sharesToCheck: List<Expense> = emptyList(),
+    /** Expenses that look like the same payment logged twice. */
+    val possibleDuplicates: Set<String> = emptySet(),
 )
 
 class TripViewModel(private val c: AppContainer, val tripId: String, val uid: String) : ViewModel() {
+
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     val state: StateFlow<TripUiState> = combine(
         c.trips.observeTrip(tripId),
         c.trips.observeExpenses(tripId),
         c.trips.observeSettlements(tripId),
-    ) { trip, expenses, settlements ->
+        // History is a nice-to-have: if it can't load, the rest of the trip still works.
+        c.trips.observeActivity(tripId).onStart { emit(emptyList()) }.catch { emit(emptyList()) },
+    ) { trip, expenses, settlements, activity ->
         if (trip == null) return@combine TripUiState(loading = false, error = "Trip not found")
         val balances = Ledger.balances(trip.memberIds, expenses, settlements)
+        val now = System.currentTimeMillis()
         TripUiState(
             loading = false,
             trip = trip,
-            feed = (expenses.map { FeedItem.Spend(it) } + settlements.map { FeedItem.Payback(it) })
-                .sortedByDescending { it.time },
+            feed = (
+                expenses.map { FeedItem.Spend(it) } +
+                    settlements.map { FeedItem.Payback(it) } +
+                    activity.map { FeedItem.Log(it) }
+                ).sortedByDescending { it.time },
             balances = balances,
             transfers = Ledger.settleUp(balances),
             pendingPairs = settlements.filter { !it.confirmed }.map { "${it.from}|${it.to}" }.toSet(),
             totalPaise = expenses.sumOf { it.amountPaise },
             myBalance = balances[uid] ?: 0,
             mySpend = Ledger.spentBy(uid, expenses),
+            sharesToCheck = ShareCheck.pending(uid, expenses, now),
+            possibleDuplicates = Duplicates.flagged(expenses),
         )
     }
         .catch { emit(TripUiState(loading = false, error = "You don't have access to this trip")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripUiState())
 
-    fun deleteExpense(id: String) = c.trips.deleteExpense(tripId, id)
+    private val locked get() = state.value.trip?.locked == true
+
+    private fun guarded(block: () -> Unit) {
+        if (locked) {
+            messages.tryEmit("The trip is locked, so expenses can't change.")
+            return
+        }
+        try {
+            block()
+        } catch (e: IllegalArgumentException) {
+            messages.tryEmit(e.message ?: "Couldn't do that")
+        }
+    }
+
+    fun deleteExpense(e: Expense) = guarded { c.trips.deleteExpense(tripId, e, uid) }
+
+    fun confirmShare(e: Expense) = c.trips.confirmShare(tripId, e.id, uid)
+
+    fun confirmAll() = state.value.sharesToCheck.forEach { confirmShare(it) }
+
+    fun joinSplit(e: Expense) = guarded { c.trips.joinSplit(tripId, e, uid) }
+
+    fun leaveSplit(e: Expense) = guarded { c.trips.leaveSplit(tripId, e, uid) }
 
     fun setAway(away: Boolean) = c.trips.setAway(tripId, uid, away)
+
+    fun setLocked(lock: Boolean) = c.trips.setLocked(tripId, lock, uid)
 
     /** I paid someone (e.g. via UPI): pending until they confirm they got it. */
     fun markPaid(t: Transfer) = c.trips.recordSettlement(tripId, t.from, t.to, t.amountPaise, confirmed = false)

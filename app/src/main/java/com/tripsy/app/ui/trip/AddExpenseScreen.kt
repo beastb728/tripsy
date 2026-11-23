@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.tripsy.app.container
+import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.Ledger
 import com.tripsy.app.domain.Money
 import com.tripsy.app.ui.components.FaceChip
@@ -82,7 +84,7 @@ fun AddExpenseScreen(
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     if (expenseId != null) {
-                        IconButton(onClick = { vm.delete(); onDone() }) { Icon(Icons.Default.Delete, "Delete expense") }
+                        IconButton(onClick = { if (vm.delete()) onDone() }) { Icon(Icons.Default.Delete, "Delete expense") }
                     }
                 },
             )
@@ -192,6 +194,22 @@ fun AddExpenseScreen(
                 )
             }
         }
+    }
+
+    vm.duplicateOf?.let { dup ->
+        val who = trip?.member(dup.paidBy)?.let { if (it.uid == uid) "You" else firstName(it.name) } ?: "Someone"
+        AlertDialog(
+            onDismissRequest = vm::dismissDuplicate,
+            title = { Text("Already added? 🤔") },
+            text = {
+                Text(
+                    "$who added ${ExpenseDiff.label(dup)} a few minutes ago. " +
+                        "If it's the same payment, adding it again would count it twice.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { if (vm.save(force = true)) onDone() }) { Text("Add anyway") } },
+            dismissButton = { TextButton(onClick = { vm.dismissDuplicate(); onDone() }) { Text("Don't add") } },
+        )
     }
 }
 
