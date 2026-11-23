@@ -88,15 +88,15 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Weather and road alerts along the route
 - Trip templates (reuse the same group, cars, rooms)
 
-## Social, fun & memories
-- Expense reactions (😂 🔥 💀) and comments
-- Daily recap at night
+## Social, fun & memories — ✅ core shipped in v0.8
+- ✅ v0.8 Expense reactions (😂 🔥 💀 😍 🙏, one per person) and comments
+- ✅ v0.8 Nightly recap at 9 PM (opt-in, on this phone), with "Preview now"
+- ✅ v0.8 Trip Wrapped: total, who funded the trip, priciest moment, busiest day, top category, chai count, a personality for everyone; share as a story-sized image
 - Live leaderboard (most generous, most in debt)
 - Challenges ("Keep today under ₹1,000 each") with badges
 - Spending map (each expense pinned where it was paid)
-- Shared trip album, auto-sorted by day and location; photos linked to expenses
-- Trip route replay (animated map)
-- Trip Wrapped: who funded the trip, spending personalities, km travelled, top moments, trip map
+- Shared trip album, photos linked to expenses (needs Firebase Storage → paid plan)
+- Trip route replay (needs a stored location trail; off by default for privacy)
 - Year in review, friend stats ("You and Amit: 6 trips")
 - Ongoing groups (flatmates, office lunch)
 
