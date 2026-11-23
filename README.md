@@ -15,6 +15,7 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - Works offline: expenses save to the phone and sync when there's signal
 - **Smarter splitting:** "I'm away" leaves you out of new splits; the add screen offers "Everyone here" and "Same as last time"; **Later** on a payment prompt saves it to a "Needs splitting" list that stays out of balances until someone picks who it was for
 - **Fair play:** everyone confirms their own share ("✓ Mine" / "Not me", silence counts as yes after 6 hours), can add or remove themselves, and every edit or deletion is shown in the feed. Saving the same amount twice within 30 minutes asks "Already added?". The trip creator can lock the trip so the numbers can't change during settle-up.
+- **Money tools** (Insights tab): who should pay next, a per-person budget meter, spending by category and per person, and export to a spreadsheet (CSV)
 - **Auto-add UPI payments** (Android): switch it on for a trip, pay with GPay / PhonePe / Paytm or get a bank debit SMS, and Tripsy asks "₹300 to Sharma Dhaba · Add to Goa Trip?" with **Everyone / Pick people / Later** (swipe away to skip). Needs notification access; only payment alerts are read, only while auto-add is on, and nothing is saved until you tap.
 
 ## One-time Firebase setup (free, ~10 minutes)

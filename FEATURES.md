@@ -48,18 +48,19 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - Proof attachment (UPI receipt screenshot / bill photo) — needs Firebase Storage, which requires the paid Blaze plan
 - Push alerts to other phones ("Rahul added ₹300, your share ₹100") — needs a server (Cloud Functions, Blaze plan); for now everything shows live in the app
 
-## Money tools
-- "Who should pay next?" suggestion to keep balances even
-- Budget meter (per person, warning at 80%)
+## Money tools — ✅ first part shipped in v0.5
+- ✅ v0.5 "Who should pay next?": the feed names whoever is furthest behind (among people present)
+- ✅ v0.5 Budget meter (per person, orange at 80%, red when over); anyone can set it, the change is logged
+- ✅ v0.5 Auto categories (Food, Drinks, Fuel & road, Travel, Stay, Fun, Shopping) from descriptions and payee names, shown as bars in Insights
+- ✅ v0.5 Export the whole trip as a spreadsheet (CSV): expenses, repayments, balances
+- ✅ (v0.1) Settle with the fewest transfers: debts are already netted, so Amit pays Priya directly
 - Pre-trip bookings (train tickets, hotel deposit)
 - Shared money pool / kitty
 - Advance payments, deducted later
 - Cash tracker (ATM withdrawals, cash spends against it)
-- Settle with whoever's simplest; swap debts (Amit pays Priya directly)
 - Foreign trips: auto currency conversion
-- Auto categories (food, travel, stay, fun) with a pie chart
-- Nudges and owe-meme reminders for people who owe money
-- Export to PDF or spreadsheet
+- Nudges and owe-meme reminders for people who owe money (needs push notifications → server)
+- Export to PDF
 
 ## Live map & travel safety
 - Live map of everyone during the trip (opt-in per person, stops when the trip ends)
