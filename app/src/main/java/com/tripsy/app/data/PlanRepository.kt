@@ -32,9 +32,9 @@ class PlanRepository(private val db: FirebaseFirestore) {
                 id = d.id,
                 question = d.getString("question") ?: return@mapNotNull null,
                 options = d.strings("options"),
-                votes = (d.get("votes") as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) ->
-                    val uid = k as? String ?: return@mapNotNull null
-                    val idx = (v as? Number)?.toInt() ?: return@mapNotNull null
+                votes = (d.get("votes") as? Map<*, *>).orEmpty().entries.mapNotNull vote@{ (k, v) ->
+                    val uid = k as? String ?: return@vote null
+                    val idx = (v as? Number)?.toInt() ?: return@vote null
                     uid to idx
                 }.toMap(),
                 createdBy = d.getString("createdBy").orEmpty(),
