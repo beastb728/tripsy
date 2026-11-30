@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +57,9 @@ import com.tripsy.app.container
 import com.tripsy.app.domain.ExpenseDiff
 import com.tripsy.app.domain.Ledger
 import com.tripsy.app.domain.Money
+import com.tripsy.app.model.Member
+import com.tripsy.app.model.SplitMode
+
 import com.tripsy.app.ui.components.FaceChip
 import com.tripsy.app.ui.components.firstName
 
@@ -175,11 +182,17 @@ fun AddExpenseScreen(
                         )
                     }
                 }
-                SplitSummary(vm.amountPaise, vm.splitAmong)
+                SplitModePicker(vm)
+                when (vm.splitMode) {
+                    SplitMode.EQUAL -> SplitSummary(vm.amountPaise, vm.splitAmong)
+                    SplitMode.SHARES -> SharesEditor(vm, members, uid)
+                    SplitMode.EXACT -> ExactEditor(vm, members, uid)
+                }
                 vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
 
-            NumberPad(onKey = { vm.error = null; vm.press(it) })
+            // Typing an exact amount opens the system keyboard; hide our pad so the split stays visible.
+            if (!WindowInsets.isImeVisible) NumberPad(onKey = { vm.error = null; vm.press(it) })
             Button(
                 onClick = { if (vm.save()) onDone() },
                 modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().height(52.dp),
@@ -226,6 +239,105 @@ private fun SplitSummary(amountPaise: Long?, split: Set<String>) {
         }
     }
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun SplitModePicker(vm: AddExpenseViewModel) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            SplitMode.EQUAL to "Equally",
+            SplitMode.SHARES to "By shares",
+            SplitMode.EXACT to "Exact amounts",
+        ).forEach { (mode, label) ->
+            FilterChip(
+                selected = vm.splitMode == mode,
+                onClick = { vm.splitMode = mode; vm.error = null },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+private fun displayName(m: Member, uid: String) = if (m.uid == uid) "You" else firstName(m.name)
+
+/** One line per person in the split: name, − n +, and what that works out to. */
+@Composable
+private fun SharesEditor(vm: AddExpenseViewModel, members: List<Member>, uid: String) {
+    val inSplit = members.filter { it.uid in vm.splitAmong }
+    if (inSplit.isEmpty()) {
+        SplitSummary(vm.amountPaise, vm.splitAmong)
+        return
+    }
+    val preview = vm.preview
+    Text(
+        "Someone had twice as much? Give them 2 shares.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    inSplit.forEach { m ->
+        val w = vm.weightOf(m.uid)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(displayName(m, uid), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = { vm.changeWeight(m.uid, -1) }, enabled = w > 1) { Text("−", fontSize = 20.sp) }
+            Text("$w×", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(36.dp))
+            TextButton(
+                onClick = { vm.changeWeight(m.uid, +1) },
+                enabled = w < AddExpenseViewModel.MAX_WEIGHT,
+            ) { Text("+", fontSize = 20.sp) }
+            Text(
+                preview?.get(m.uid)?.let { Money.format(it) } ?: "—",
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(88.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One amount field per person in the split, with a running "left to assign". */
+@Composable
+private fun ExactEditor(vm: AddExpenseViewModel, members: List<Member>, uid: String) {
+    val inSplit = members.filter { it.uid in vm.splitAmong }
+    if (inSplit.isEmpty()) {
+        SplitSummary(vm.amountPaise, vm.splitAmong)
+        return
+    }
+    inSplit.forEach { m ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(displayName(m, uid), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            OutlinedTextField(
+                value = vm.exactText[m.uid].orEmpty(),
+                onValueChange = { vm.setExact(m.uid, it) },
+                prefix = { Text("₹") },
+                placeholder = { Text("0") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                modifier = Modifier.width(140.dp),
+            )
+        }
+    }
+    val left = vm.exactLeft
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            when {
+                vm.amountPaise == null -> "Enter the total first"
+                left == null -> "One of the amounts isn't a valid number"
+                left == 0L -> "Adds up ✓"
+                left > 0 -> "${Money.format(left)} left to assign"
+                else -> "${Money.format(-left)} over the total"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = when {
+                left == 0L -> MaterialTheme.colorScheme.primary
+                left != null && left < 0 -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.weight(1f),
+        )
+        if (left != null && left > 0) {
+            TextButton(onClick = vm::fillRestEqually) { Text("Split the rest equally") }
+        }
+    }
 }
 
 @Composable

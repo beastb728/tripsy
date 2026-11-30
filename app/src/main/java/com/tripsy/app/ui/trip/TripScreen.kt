@@ -76,6 +76,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.tripsy.app.container
 import com.tripsy.app.domain.Ledger
 import com.tripsy.app.domain.Money
+import com.tripsy.app.model.SplitMode
 import com.tripsy.app.domain.Transfer
 import com.tripsy.app.domain.Upi
 import com.tripsy.app.model.Expense
@@ -469,12 +470,37 @@ private fun ExpenseDetailsDialog(
                 Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val uneven = e.splitMode != SplitMode.EQUAL
+                val shares = Ledger.sharesOf(e)
                 Text(
-                    "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" +
-                        if (e.needsSplit) ". Not split yet." else ", split between " +
-                            e.splitAmong.joinToString { firstName(trip.member(it).name) } + ".",
+                    "${firstName(trip.member(e.paidBy).name)} paid ${Money.format(e.amountPaise)}" + when {
+                        e.needsSplit -> ". Not split yet."
+                        uneven -> ", split unevenly:"
+                        else -> ", split between " + e.splitAmong.joinToString { firstName(trip.member(it).name) } + "."
+                    },
                 )
-                if (!trip.locked && !e.needsSplit) {
+                if (uneven && !e.needsSplit) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        e.splitAmong.forEach { id ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(
+                                    (if (id == uid) "You" else firstName(trip.member(id).name)) +
+                                        (e.customShares[id]?.takeIf { e.splitMode == SplitMode.SHARES }?.let { " · $it×" } ?: ""),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(Money.format(shares[id] ?: 0L), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                if (!trip.locked && !e.needsSplit && e.splitMode == SplitMode.EXACT) {
+                    Text(
+                        "Split by exact amounts. Tap Edit to change who pays what.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (!trip.locked && !e.needsSplit) {
                     if (inSplit && e.paidBy != uid) {
                         OutlinedButton(onClick = { onDismiss(); vm.leaveSplit(e) }) { Text("Remove me: I wasn't part of this") }
                     } else if (!inSplit) {
@@ -552,14 +578,14 @@ private fun ExpenseRow(
 ) {
     val money = LocalMoneyColors.current
     val payer = trip.member(e.paidBy)
-    val myShare = Ledger.splitShares(e.amountPaise, e.splitAmong)[uid] ?: 0
+    val myShare = Ledger.sharesOf(e)[uid] ?: 0
     val payerName = if (e.paidBy == uid) "You" else firstName(payer.name)
     val splitText = when {
         e.needsSplit -> "split later"
         e.splitAmong.size == trip.memberIds.size -> "everyone"
         e.splitAmong.size == 1 -> "for " + (if (e.splitAmong[0] == uid) "you" else firstName(trip.member(e.splitAmong[0]).name))
         else -> "${e.splitAmong.size} people"
-    }
+    } + if (!e.needsSplit && e.splitMode != SplitMode.EQUAL && e.splitAmong.size > 1) " (uneven)" else ""
 
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),

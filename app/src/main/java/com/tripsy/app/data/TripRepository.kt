@@ -14,6 +14,7 @@ import com.tripsy.app.model.Member
 import com.tripsy.app.model.MeetPoint
 import com.tripsy.app.model.MemberLocation
 import com.tripsy.app.model.Settlement
+import com.tripsy.app.model.SplitMode
 import com.tripsy.app.model.Trip
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,7 +23,7 @@ import kotlinx.coroutines.tasks.await
 /**
  * Firestore layout:
  *   trips/{tripId}                      name, createdBy, joinCode, locked, budgetPaise, memberIds[], members{uid: {name, photoUrl, upiId, away}}
- *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], needsSplit, confirmedBy[], createdBy, createdAt
+ *   trips/{tripId}/expenses/{id}        description, amountPaise, paidBy, splitAmong[], splitMode, shares{uid: weight or paise}, needsSplit, confirmedBy[], createdBy, createdAt
  *   trips/{tripId}/settlements/{id}     from, to, amountPaise, confirmed, createdAt
  *   trips/{tripId}/activity/{id}        actor, text, createdAt  (append-only history)
  *   trips/{tripId}/locations/{uid}      lat, lng, accuracy, battery, sharing, sos, sosAt, updatedAt (own doc only)
@@ -133,14 +134,22 @@ class TripRepository(private val db: FirebaseFirestore) {
         splitAmong: List<String>,
         createdBy: String,
         needsSplit: Boolean = false,
+        splitMode: SplitMode = SplitMode.EQUAL,
+        customShares: Map<String, Long> = emptyMap(),
     ) {
         require(amountPaise > 0) { "Amount must be more than zero" }
         require(splitAmong.isNotEmpty()) { "Pick at least one person to split with" }
+        val shares = if (splitMode == SplitMode.EQUAL) emptyMap() else customShares.filterKeys { it in splitAmong }
+        if (splitMode == SplitMode.EXACT) {
+            require(shares.values.sum() == amountPaise) { "The amounts need to add up to ${Money.format(amountPaise)}" }
+        }
         val data = mutableMapOf<String, Any>(
             "description" to description.trim(),
             "amountPaise" to amountPaise,
             "paidBy" to paidBy,
             "splitAmong" to splitAmong.distinct(),
+            "splitMode" to splitMode.key,
+            "shares" to shares,
             "needsSplit" to needsSplit,
             "updatedAt" to FieldValue.serverTimestamp(),
         )
@@ -171,24 +180,26 @@ class TripRepository(private val db: FirebaseFirestore) {
 
     /** "I was there too": add yourself to someone else's split. */
     fun joinSplit(tripId: String, expense: Expense, uid: String) {
-        expenses(tripId).document(expense.id).update(
-            mapOf(
-                "splitAmong" to FieldValue.arrayUnion(uid),
-                "confirmedBy" to FieldValue.arrayUnion(uid),
-            ),
+        require(expense.splitMode != SplitMode.EXACT) { EXACT_SELF_CHANGE }
+        val update = mutableMapOf<String, Any>(
+            "splitAmong" to FieldValue.arrayUnion(uid),
+            "confirmedBy" to FieldValue.arrayUnion(uid),
         )
+        if (expense.splitMode == SplitMode.SHARES) update["shares.$uid"] = 1L
+        expenses(tripId).document(expense.id).update(update)
         logActivity(tripId, uid, "joined the split for ${ExpenseDiff.label(expense)}")
     }
 
     /** "Not me": take yourself out of a split. Not allowed if you'd be the last one in it. */
     fun leaveSplit(tripId: String, expense: Expense, uid: String) {
         require(expense.splitAmong.any { it != uid }) { "You're the only one in this split. Delete it instead." }
-        expenses(tripId).document(expense.id).update(
-            mapOf(
-                "splitAmong" to FieldValue.arrayRemove(uid),
-                "confirmedBy" to FieldValue.arrayRemove(uid),
-            ),
+        require(expense.splitMode != SplitMode.EXACT) { EXACT_SELF_CHANGE }
+        val update = mutableMapOf<String, Any>(
+            "splitAmong" to FieldValue.arrayRemove(uid),
+            "confirmedBy" to FieldValue.arrayRemove(uid),
         )
+        if (expense.splitMode == SplitMode.SHARES) update["shares.$uid"] = FieldValue.delete()
+        expenses(tripId).document(expense.id).update(update)
         logActivity(tripId, uid, "left the split for ${ExpenseDiff.label(expense)}")
     }
 
@@ -369,8 +380,17 @@ private fun DocumentSnapshot.toExpense(): Expense? {
         createdAt = millis("createdAt"),
         needsSplit = getBoolean("needsSplit") ?: false,
         confirmedBy = stringList("confirmedBy"),
+        splitMode = SplitMode.from(getString("splitMode")),
+        customShares = (get("shares") as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) ->
+            val id = k as? String ?: return@mapNotNull null
+            val n = (v as? Number)?.toLong() ?: return@mapNotNull null
+            id to n
+        }.toMap(),
     )
 }
+
+/** Adding or removing yourself would break amounts that have to add up, so it goes through Edit. */
+private const val EXACT_SELF_CHANGE = "This one is split by exact amounts. Tap Edit to change who pays what."
 
 private fun DocumentSnapshot.toSettlement(): Settlement? {
     if (!exists()) return null

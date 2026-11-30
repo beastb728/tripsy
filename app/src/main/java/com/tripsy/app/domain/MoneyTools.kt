@@ -2,6 +2,7 @@ package com.tripsy.app.domain
 
 import com.tripsy.app.model.Expense
 import com.tripsy.app.model.Settlement
+import com.tripsy.app.model.SplitMode
 import com.tripsy.app.model.Trip
 
 /**
@@ -102,7 +103,13 @@ object CsvExport {
                     Categories.of(e.description).label,
                     Money.toDecimalString(e.amountPaise),
                     cell(name(e.paidBy)),
-                    cell(e.splitAmong.joinToString("; ") { name(it) }),
+                    cell(
+                        if (e.splitMode == SplitMode.EQUAL || e.needsSplit) {
+                            e.splitAmong.joinToString("; ") { name(it) }
+                        } else {
+                            Ledger.sharesOf(e).let { sh -> e.splitAmong.joinToString("; ") { "${name(it)} ${Money.toDecimalString(sh[it] ?: 0L)}" } }
+                        },
+                    ),
                     if (e.needsSplit) "Needs splitting" else "",
                 ).joinToString(","),
             )

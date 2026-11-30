@@ -57,18 +57,29 @@ service cloud.firestore {
           && request.resource.data.locked is bool)
       );
 
+      // Uneven splits: splitMode is "equal", "shares" (weights) or "exact" (paise per person),
+      // with the numbers in a shares map keyed by people in the split. Both are optional so
+      // expenses saved before uneven splits existed still validate. The app checks the maths.
+      function validSplit(data) {
+        return (!('splitMode' in data) || data.splitMode in ['equal', 'shares', 'exact'])
+          && (!('shares' in data) || (data.shares is map
+                && data.shares.keys().toSet().hasOnly(data.splitAmong.toSet())));
+      }
+
       match /expenses/{expenseId} {
         allow read: if isMember(tripId);
         allow create: if isMember(tripId) && unlocked(tripId)
           && request.resource.data.createdBy == me()
           && request.resource.data.amountPaise is int
           && request.resource.data.amountPaise > 0
-          && request.resource.data.splitAmong.size() > 0;
+          && request.resource.data.splitAmong.size() > 0
+          && validSplit(request.resource.data);
         // Any member can fix or remove an expense; every change is written to the trip history.
         allow update: if isMember(tripId) && unlocked(tripId)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.amountPaise > 0
-          && request.resource.data.splitAmong.size() > 0;
+          && request.resource.data.splitAmong.size() > 0
+          && validSplit(request.resource.data);
         allow delete: if isMember(tripId) && unlocked(tripId);
       }
 

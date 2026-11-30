@@ -24,7 +24,7 @@ Money splitting is the hook that gets the group in; trip features keep them usin
 - ✅ v0.3 "Same group as last time" suggestion
 - ✅ v0.3 "I'm away" switch
 - ✅ v0.3 "Split later" list (kept out of balances until split); nightly reminder still to do
-- Uneven splits (by share, by exact amount) and "paid for someone" entries
+- ✅ v0.9 Uneven splits: equally, by shares (2× for whoever had double) or exact amounts with "Split the rest equally"; "paid for someone" = pick just them
 - Split by item; claim your dish from a bill photo (ML Kit OCR, free, on-device)
 - Car groups and room groups (fuel/tolls by car, hotel by room)
 - Preference-based exclusions (non-drinker, veg), using merchant names
