@@ -49,7 +49,27 @@ data class Expense(
     val needsSplit: Boolean = false,
     /** People who tapped "Yes, that's mine" on their share. */
     val confirmedBy: List<String> = emptyList(),
+    /** How [amountPaise] is divided between [splitAmong]. */
+    val splitMode: SplitMode = SplitMode.EQUAL,
+    /**
+     * uid → weight for [SplitMode.SHARES] ("Amit had 2 plates" = 2), or uid → paise for
+     * [SplitMode.EXACT]. Empty for an equal split. Use Ledger.sharesOf to get what each person owes.
+     */
+    val customShares: Map<String, Long> = emptyMap(),
 )
+
+enum class SplitMode(val key: String) {
+    /** Same amount for everyone in the split. */
+    EQUAL("equal"),
+    /** Proportional to a whole-number weight per person (2 shares pays twice as much as 1). */
+    SHARES("shares"),
+    /** Each person's amount typed in; must add up to the total. */
+    EXACT("exact");
+
+    companion object {
+        fun from(key: String?): SplitMode = entries.firstOrNull { it.key == key } ?: EQUAL
+    }
+}
 
 /** A line in the trip's history: edits, deletions, people joining or leaving a split, locking. */
 data class Activity(
