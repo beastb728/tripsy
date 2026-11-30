@@ -14,6 +14,7 @@ Android native · Kotlin + Jetpack Compose · Firebase (free Spark plan). Full r
 - Payments count once the receiver taps "Got it"
 - Works offline: expenses save to the phone and sync when there's signal
 - **Smarter splitting:** "I'm away" leaves you out of new splits; the add screen offers "Everyone here" and "Same as last time"; **Later** on a payment prompt saves it to a "Needs splitting" list that stays out of balances until someone picks who it was for
+- **Uneven splits:** split an expense **Equally**, **By shares** (give whoever had double 2×) or by **Exact amounts** (with "Split the rest equally" for the leftover). Paying for someone else is just picking them alone in the split. Expenses with exact amounts change through Edit rather than "Add me" / "Not me", so the amounts always add up
 - **Fair play:** everyone confirms their own share ("✓ Mine" / "Not me", silence counts as yes after 6 hours), can add or remove themselves, and every edit or deletion is shown in the feed. Saving the same amount twice within 30 minutes asks "Already added?". The trip creator can lock the trip so the numbers can't change during settle-up.
 - **Money tools** (Insights tab): who should pay next, a per-person budget meter, spending by category and per person, and export to a spreadsheet (CSV)
 - **Live map & safety** (📍 in the trip's top bar): opt-in location sharing with a visible notification, everyone's pin with last seen and battery, a "Regroup here" pin, alerts when someone is 2 km+ from the group, and an 🆘 SOS button that alerts everyone who's sharing
@@ -40,7 +41,7 @@ Open the folder in Android Studio and press Run, or:
 ```bash
 ./gradlew :app:installDebug
 ```
-Unit tests (split maths, settle-up, money formatting, UPI links, join codes):
+Unit tests (split maths including uneven splits, settle-up, money formatting, UPI links, join codes):
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```

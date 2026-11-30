@@ -1,6 +1,7 @@
 package com.tripsy.app.domain
 
 import com.tripsy.app.model.Expense
+import com.tripsy.app.model.SplitMode
 import kotlin.math.abs
 
 /** Where one person stands on one expense. */
@@ -69,6 +70,8 @@ object ExpenseDiff {
         newPaidBy: String,
         newSplit: List<String>,
         newDescription: String,
+        newMode: SplitMode = SplitMode.EQUAL,
+        newShares: Map<String, Long> = emptyMap(),
         nameOf: (String) -> String,
     ): String? {
         val changes = mutableListOf<String>()
@@ -81,6 +84,13 @@ object ExpenseDiff {
             val removed = old.splitAmong.filter { it !in newSplit }
             if (added.isNotEmpty()) changes += "added " + added.joinToString(", ", transform = nameOf)
             if (removed.isNotEmpty()) changes += "removed " + removed.joinToString(", ", transform = nameOf)
+            if (old.splitMode != newMode || (newMode != SplitMode.EQUAL && old.customShares != newShares)) {
+                changes += when (newMode) {
+                    SplitMode.EQUAL -> "split it equally"
+                    SplitMode.SHARES -> "changed the shares"
+                    SplitMode.EXACT -> "changed who pays what"
+                }
+            }
         } else {
             changes += "split it between " + newSplit.joinToString(", ", transform = nameOf)
         }

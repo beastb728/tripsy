@@ -69,7 +69,7 @@ object WrappedMaker {
         val food = members.associateWith { uid ->
             val mine = spent[uid] ?: 0L
             if (mine == 0L) 0.0 else involved(uid).filter { Categories.of(it.description) in setOf(Category.FOOD, Category.DRINKS) }
-                .sumOf { Ledger.splitShares(it.amountPaise, it.splitAmong)[uid] ?: 0L }.toDouble() / mine
+                .sumOf { Ledger.sharesOf(it)[uid] ?: 0L }.toDouble() / mine
         }
         val chai = members.associateWith { uid -> involved(uid).count { CHAI.containsMatchIn(it.description) } }
         // Ties (everyone shared the chai) go to whoever kept paying for it.

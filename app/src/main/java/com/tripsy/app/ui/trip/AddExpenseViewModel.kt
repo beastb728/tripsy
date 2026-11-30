@@ -8,8 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.tripsy.app.AppContainer
 import com.tripsy.app.domain.Duplicates
 import com.tripsy.app.domain.ExpenseDiff
+import com.tripsy.app.domain.Ledger
 import com.tripsy.app.domain.Money
 import com.tripsy.app.model.Expense
+import com.tripsy.app.model.SplitMode
 import com.tripsy.app.ui.components.firstName
 import com.tripsy.app.model.Trip
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +41,13 @@ class AddExpenseViewModel(
     var description by mutableStateOf("")
     var paidBy by mutableStateOf(uid)
     var splitAmong by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var splitMode by mutableStateOf(SplitMode.EQUAL)
+    /** "By shares": uid → how many shares (1 by default). */
+    var weights by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+    /** "Exact amounts": what's typed for each person, in rupees. */
+    var exactText by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var ready by mutableStateOf(false)
         private set
@@ -73,6 +82,14 @@ class AddExpenseViewModel(
                 description = existing.description
                 paidBy = existing.paidBy
                 needsSplit = existing.needsSplit
+                if (!existing.needsSplit) {
+                    splitMode = existing.splitMode
+                    when (existing.splitMode) {
+                        SplitMode.SHARES -> weights = existing.customShares.mapValues { it.value.toInt() }
+                        SplitMode.EXACT -> exactText = existing.customShares.mapValues { Money.toDecimalString(it.value).removeSuffix(".00") }
+                        SplitMode.EQUAL -> Unit
+                    }
+                }
                 // A "split later" payment starts from the usual group rather than the placeholder.
                 splitAmong = if (existing.needsSplit) (lastSplit ?: t.presentIds.toSet()) else existing.splitAmong.toSet()
             } else {
@@ -121,6 +138,58 @@ class AddExpenseViewModel(
         splitAmong = emptySet()
     }
 
+    fun weightOf(memberUid: String): Int = weights[memberUid] ?: 1
+
+    fun changeWeight(memberUid: String, delta: Int) {
+        weights = weights + (memberUid to (weightOf(memberUid) + delta).coerceIn(1, MAX_WEIGHT))
+    }
+
+    fun setExact(memberUid: String, text: String) {
+        val clean = text.filter { it.isDigit() || it == '.' }.take(10)
+        exactText = exactText + (memberUid to clean)
+        error = null
+    }
+
+    private fun exactPaise(memberUid: String): Long? =
+        exactText[memberUid].orEmpty().let { if (it.isBlank()) 0L else Money.parseToPaise(it) }
+
+    /** Exact amounts: total minus what's been typed. Negative = typed too much. Null if something isn't a valid amount. */
+    val exactLeft: Long?
+        get() {
+            val amount = amountPaise ?: return null
+            val typed = splitAmong.map { exactPaise(it) ?: return null }
+            return amount - typed.sum()
+        }
+
+    /** "Split the rest equally": shares out what's left among people with no amount typed yet. */
+    fun fillRestEqually() {
+        val left = exactLeft ?: return
+        val empty = splitAmong.filter { exactText[it].isNullOrBlank() || exactPaise(it) == 0L }
+        if (left <= 0 || empty.isEmpty()) return
+        val shares = Ledger.splitShares(left, empty)
+        exactText = exactText + shares.mapValues { Money.toDecimalString(it.value).removeSuffix(".00") }
+        error = null
+    }
+
+    /** What gets saved as customShares for the current mode. */
+    private fun customShares(): Map<String, Long> = when (splitMode) {
+        SplitMode.EQUAL -> emptyMap()
+        SplitMode.SHARES -> splitAmong.associateWith { weightOf(it).toLong() }
+        SplitMode.EXACT -> splitAmong.associateWith { exactPaise(it) ?: 0L }
+    }
+
+    /** Live preview of what each person in the split will owe, or null until the amount is entered. */
+    val preview: Map<String, Long>?
+        get() {
+            val amount = amountPaise?.takeIf { it > 0 } ?: return null
+            if (splitAmong.isEmpty()) return null
+            return when (splitMode) {
+                SplitMode.EQUAL -> Ledger.splitShares(amount, splitAmong)
+                SplitMode.SHARES -> Ledger.weightedShares(amount, customShares())
+                SplitMode.EXACT -> customShares()
+            }
+        }
+
     /** An existing expense that looks like the one being added; the screen asks before saving. */
     var duplicateOf by mutableStateOf<Expense?>(null)
         private set
@@ -133,6 +202,14 @@ class AddExpenseViewModel(
             t?.locked == true -> { error = "This trip is locked, so expenses can't change."; return false }
             amount == null || amount <= 0 -> { error = "Enter an amount"; return false }
             splitAmong.isEmpty() -> { error = "Pick who to split with"; return false }
+            splitMode == SplitMode.EXACT -> {
+                val left = exactLeft
+                when {
+                    left == null -> { error = "One of the amounts isn't a valid number"; return false }
+                    left > 0 -> { error = "${Money.format(left)} still to assign"; return false }
+                    left < 0 -> { error = "That's ${Money.format(-left)} more than the total"; return false }
+                }
+            }
         }
         if (expenseId == null && !force) {
             Duplicates.likelyDuplicateOf(amount!!, System.currentTimeMillis(), expenses.value)?.let {
@@ -143,14 +220,22 @@ class AddExpenseViewModel(
         duplicateOf = null
         // Keep split order stable (join order) so it reads nicely everywhere.
         val ordered = t?.memberIds?.filter { it in splitAmong } ?: splitAmong.toList()
-        c.trips.saveExpense(tripId, expenseId, description, amount!!, paidBy, ordered, uid)
+        val shares = customShares()
+        c.trips.saveExpense(
+            tripId, expenseId, description, amount!!, paidBy, ordered, uid,
+            splitMode = splitMode, customShares = shares,
+        )
         existing?.let { old ->
             // Real first names, since everyone in the trip reads the history.
-            ExpenseDiff.describe(old, amount, paidBy, ordered, description) { id -> firstName(t?.member(id)?.name ?: "Friend") }
+            ExpenseDiff.describe(old, amount, paidBy, ordered, description, splitMode, shares) { id -> firstName(t?.member(id)?.name ?: "Friend") }
                 ?.let { c.trips.logActivity(tripId, uid, it) }
         }
         c.lastSplits.set(tripId, ordered)
         return true
+    }
+
+    companion object {
+        const val MAX_WEIGHT = 20
     }
 
     fun dismissDuplicate() {
